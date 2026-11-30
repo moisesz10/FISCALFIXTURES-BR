@@ -57,6 +57,16 @@ def _elem_text(elem: etree._Element) -> str | None:
     return cast(str | None, cast(Any, elem).text)
 
 
+def _parse_finite_decimal(raw_text: str, *, allow_negative: bool = False) -> Decimal:
+    """Parse a finite Decimal, rejecting NaN, Infinity, and negative values by default."""
+    val = Decimal(raw_text.strip())
+    if not val.is_finite():
+        raise InvalidOperation("Non-finite decimal is not allowed.")
+    if not allow_negative and val < Decimal("0"):
+        raise InvalidOperation("Negative value is not allowed.")
+    return val
+
+
 def _local_name(tag: str) -> str:
     """Strip XML namespace from a Clark-notation tag."""
     if tag.startswith("{") and "}" in tag:
@@ -294,10 +304,42 @@ def _validate_tree(
         if serie_text is not None and not re.fullmatch(r"\d{1,3}", serie_text.strip()):
             errors.append(f"Invalid <serie> '{serie_text.strip()}'. Expected 0..999.")
 
+        for enum_tag, allowed_vals in (
+            ("tpAmb", {"1", "2"}),
+            ("tpNF", {"0", "1"}),
+            ("idDest", {"1", "2", "3"}),
+            ("finNFe", {"1", "2", "3", "4"}),
+        ):
+            enum_node = _find_child(ide_node, enum_tag, namespace)
+            enum_text = _elem_text(enum_node) if enum_node is not None else None
+            if enum_text is not None and enum_text.strip() not in allowed_vals:
+                errors.append(
+                    f"Invalid <{enum_tag}> '{enum_text.strip()}'. "
+                    f"Expected one of {sorted(allowed_vals)}."
+                )
+
+    for party_tag in ("emit", "dest"):
+        party_node = _find_child(inf_nfe, party_tag, namespace)
+        if party_node is None:
+            continue
+        xnome_node = _find_child(party_node, "xNome", namespace)
+        xnome_val = _elem_text(xnome_node) if xnome_node is not None else None
+        if xnome_node is None or not (xnome_val and xnome_val.strip()):
+            errors.append(f"Missing required <xNome> inside <{party_tag}>.")
+        if (
+            party_tag == "emit"
+            and _find_child(party_node, "CNPJ", namespace) is None
+            and _find_child(party_node, "CPF", namespace) is None
+        ):
+            errors.append("Missing <CNPJ> or <CPF> inside <emit>.")
+
     # Validate numeric & required fields in <det>/<prod> and <total>/<ICMSTot>
     det_nodes = _findall_children(inf_nfe, "det", namespace)
     sum_v_prod = Decimal("0.00")
     for idx, det in enumerate(det_nodes, start=1):
+        n_item = det.get("nItem")
+        if n_item is not None and not re.fullmatch(r"[1-9]\d{0,2}", n_item.strip()):
+            errors.append(f"Invalid nItem='{n_item}' on <det> item #{idx}.")
         prod = _find_child(det, "prod", namespace)
         if prod is None:
             errors.append(f"Missing <prod> inside <det> item #{idx}.")
@@ -325,11 +367,9 @@ def _validate_tree(
                 errors.append(f"Missing <{num_tag}> in <det> item #{idx}.")
                 continue
             try:
-                val = Decimal(elem_text.strip())
+                val = _parse_finite_decimal(elem_text)
                 if num_tag == "qCom" and val <= Decimal("0"):
                     errors.append(f"<qCom> must be greater than zero in <det> item #{idx}.")
-                elif num_tag == "vUnCom" and val < Decimal("0"):
-                    errors.append(f"<vUnCom> must be non-negative in <det> item #{idx}.")
                 if num_tag == "vProd":
                     sum_v_prod += val
             except InvalidOperation:
@@ -349,7 +389,7 @@ def _validate_tree(
                     errors.append(f"Missing <{tot_tag}> inside <ICMSTot>.")
                 else:
                     try:
-                        icms_tot_values[tot_tag] = Decimal(elem_text.strip())
+                        icms_tot_values[tot_tag] = _parse_finite_decimal(elem_text)
                     except InvalidOperation:
                         errors.append(
                             f"Invalid numeric value '{elem_text}' in <ICMSTot>/<{tot_tag}>."
@@ -370,7 +410,7 @@ def _validate_tree(
                 opt_text = _elem_text(opt_elem) if opt_elem is not None else None
                 if opt_text and opt_text.strip():
                     try:
-                        icms_tot_values[opt_tag] = Decimal(opt_text.strip())
+                        icms_tot_values[opt_tag] = _parse_finite_decimal(opt_text)
                     except InvalidOperation:
                         errors.append(
                             f"Invalid numeric value '{opt_text}' in <ICMSTot>/<{opt_tag}>."
@@ -505,7 +545,7 @@ def _validate_business_rules(
             vpag_text = (_elem_text(vpag_node) or "").strip() if vpag_node is not None else ""
             if vpag_text:
                 try:
-                    sum_v_pag += Decimal(vpag_text)
+                    sum_v_pag += _parse_finite_decimal(vpag_text)
                 except InvalidOperation:
                     errors.append(f"Invalid numeric value '{vpag_text}' in <detPag>/<vPag>.")
         if has_det_pag and abs(sum_v_pag - icms_tot_values["vNF"]) > Decimal("0.01"):

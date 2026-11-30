@@ -93,3 +93,57 @@ def test_xsd_validation_failure_reports_xsd_stage(tmp_path: Path) -> None:
     assert result.is_valid is False
     assert result.validation_stage == "xsd"
     assert result.errors
+
+
+def test_xsd_import_restriction_allows_local_and_blocks_external_or_traversal(
+    tmp_path: Path,
+) -> None:
+    schemas = tmp_path / "schemas"
+    schemas.mkdir()
+
+    types_xsd = schemas / "types.xsd"
+    types_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+        'targetNamespace="http://www.portalfiscal.inf.br/nfe" '
+        'elementFormDefault="qualified">'
+        '<xs:simpleType name="TVer"><xs:restriction base="xs:string"/></xs:simpleType>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    main_xsd = schemas / "main.xsd"
+    main_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+        'targetNamespace="http://www.portalfiscal.inf.br/nfe" '
+        'xmlns="http://www.portalfiscal.inf.br/nfe" '
+        'elementFormDefault="qualified">'
+        '<xs:include schemaLocation="types.xsd"/>'
+        '<xs:element name="NFe" type="xs:anyType"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    validator = SchemaValidator(main_xsd)
+    assert validator is not None
+
+    ext_xsd = schemas / "external_import.xsd"
+    ext_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:import schemaLocation="https://evil.example.com/remote.xsd"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="Disallowed schemaLocation"):
+        SchemaValidator(ext_xsd)
+
+    trav_xsd = schemas / "traversal_include.xsd"
+    trav_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:include schemaLocation="../secret.xsd"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="escapes"):
+        SchemaValidator(trav_xsd)

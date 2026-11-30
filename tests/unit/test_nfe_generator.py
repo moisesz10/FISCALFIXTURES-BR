@@ -72,10 +72,38 @@ def test_generator_ipi_difal_and_custom_payments() -> None:
         ],
     )
     assert "<ICMSUFDest>" in xml
+    assert "<pICMSInter>12.00</pICMSInter>" in xml
     assert "<vIPI>20.00</vIPI>" in xml
     assert "<vNF>220.00</vNF>" in xml
     result = validate_xml(xml)
     assert result.is_valid is True, result.errors
+
+
+def test_generator_difal_uses_7_percent_for_sp_to_ba_and_4_for_imported() -> None:
+    from fiscalfixtures.models import NFeAddress
+
+    dest_ba = NFeParty(
+        CNPJ="99888777000100",
+        xNome="CLIENTE BAHIA FICTICIO LTDA",
+        ender=NFeAddress(UF="BA", xMun="SALVADOR", cMun="2927408", CEP="40010000"),
+    )
+    xml_7 = NFeGenerator(seed=10).generate(scenario="interstate_difal", recipient=dest_ba)
+    assert "<pICMSInter>7.00</pICMSInter>" in xml_7
+
+    xml_4 = NFeGenerator(seed=10).generate(
+        scenario="interstate_difal",
+        recipient=dest_ba,
+        products=[
+            NFeProduct(
+                orig="1",
+                CFOP="6102",
+                qCom=Decimal("1"),
+                vUnCom=Decimal("100.00"),
+                difal_uf_dest_aliquota=Decimal("18.00"),
+            )
+        ],
+    )
+    assert "<pICMSInter>4.00</pICMSInter>" in xml_4
 
 
 def test_custom_issuer_recipient_and_products() -> None:

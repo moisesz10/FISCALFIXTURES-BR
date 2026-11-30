@@ -30,7 +30,7 @@ jobs:
         uses: astral-sh/setup-uv@v4
 
       - name: Install dependencies
-        run: uv sync --all-extras --locked || uv sync --all-extras
+        run: uv sync --all-extras --locked
 
       - name: Run pytest with coverage
         run: uv run pytest --cov=fiscalfixtures --cov-report=term-missing --cov-report=xml

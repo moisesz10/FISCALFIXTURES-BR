@@ -86,6 +86,57 @@ def resolve_local_schema_path(
     )
 
 
+def _validate_local_xsd_graph(entry_xsd: Path, allowed_root: Path) -> None:
+    """Recursively verify XSD imports/includes stay inside ``allowed_root`` and have no DTDs."""
+    visited: set[Path] = set()
+    stack: list[Path] = [entry_xsd.resolve()]
+    parser = create_secure_xml_parser()
+
+    while stack:
+        current = stack.pop()
+        if current in visited:
+            continue
+        visited.add(current)
+
+        if current != allowed_root and allowed_root not in current.parents:
+            raise ValidationError(
+                f"XSD reference '{current}' escapes allowed directory '{allowed_root}'."
+            )
+        if not current.is_file():
+            raise ValidationError(f"Referenced XSD file not found: '{current}'.")
+
+        raw_bytes = current.read_bytes()
+        if _FORBIDDEN_XSD_DECL_RE.search(raw_bytes):
+            raise ValidationError(
+                f"XSD file '{current}' contains forbidden <!DOCTYPE or <!ENTITY declarations."
+            )
+
+        try:
+            doc = etree.fromstring(raw_bytes, parser=parser)
+        except etree.XMLSyntaxError as exc:
+            raise ValidationError(f"Failed to parse XSD schema '{current}': {exc}") from exc
+
+        for elem in doc.iter():
+            tag = str(cast(Any, elem).tag)
+            local = tag.split("}", 1)[1] if "}" in tag else tag
+            if local not in {"import", "include", "redefine"}:
+                continue
+            loc = elem.get("schemaLocation")
+            if not loc:
+                continue
+            if "://" in loc or loc.startswith("/") or "\\" in loc or "\x00" in loc:
+                raise ValidationError(
+                    f"Disallowed schemaLocation '{loc}' in '{current}': "
+                    "only relative local paths are permitted."
+                )
+            target = (current.parent / loc).resolve()
+            if allowed_root not in target.parents:
+                raise ValidationError(
+                    f"schemaLocation '{loc}' in '{current}' escapes '{allowed_root}'."
+                )
+            stack.append(target)
+
+
 class SchemaValidator:
     """Validates parsed XML elements against a user-supplied local XSD file."""
 
@@ -96,15 +147,11 @@ class SchemaValidator:
         expected_sha256: str | None = None,
     ) -> None:
         """Load and compile a local XSD schema securely."""
-        path = Path(xsd_path)
+        path = Path(xsd_path).resolve()
         if not path.is_file():
             raise ValidationError(f"XSD schema file not found: '{path}'.")
 
-        raw_bytes = path.read_bytes()
-        if _FORBIDDEN_XSD_DECL_RE.search(raw_bytes):
-            raise ValidationError(
-                f"XSD file '{path}' contains forbidden <!DOCTYPE or <!ENTITY declarations."
-            )
+        _validate_local_xsd_graph(path, path.parent)
 
         if expected_sha256 is not None:
             verify_schema_integrity(path, expected_sha256)
