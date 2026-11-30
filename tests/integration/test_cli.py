@@ -72,3 +72,33 @@ def test_cli_validate_invalid_file_returns_nonzero(tmp_path: Path) -> None:
 def test_cli_generate_unsupported_doc_type() -> None:
     res = runner.invoke(app, ["generate", "unknown"])
     assert res.exit_code == 1
+
+
+def test_cli_schemas_and_validate_with_version(tmp_path: Path, minimal_nfe_xsd: Path) -> None:
+    schemas_res = runner.invoke(app, ["schemas"])
+    assert schemas_res.exit_code == 0
+    assert "NF-e" in schemas_res.stdout
+    assert "4.00" in schemas_res.stdout
+
+    version_dir = tmp_path / "nfe" / "v4.00"
+    version_dir.mkdir(parents=True)
+    xsd_target = version_dir / "nfe_v4.00.xsd"
+    xsd_target.write_text(minimal_nfe_xsd.read_text(encoding="utf-8"), encoding="utf-8")
+
+    sample = tmp_path / "sample.xml"
+    gen_res = runner.invoke(app, ["generate", "nfe", "--seed", "42", "--output", str(sample)])
+    assert gen_res.exit_code == 0
+
+    val_res = runner.invoke(
+        app,
+        [
+            "validate",
+            str(sample),
+            "--schema-version",
+            "4.00",
+            "--schemas-dir",
+            str(tmp_path),
+        ],
+    )
+    assert val_res.exit_code == 0
+    assert "VALID" in val_res.stdout

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- TEST DATA ONLY - FISCALFIXTURES BR - NOT A VALID SEFAZ DOCUMENT -->
 <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
-  <infNFe Id="NFe35261111222333000181550010000000051000000051" versao="4.00">
+  <infNFe Id="NFe35261111222333000181550010000000051000000056" versao="4.00">
     <ide>
       <cUF>35</cUF>
       <cNF>00000005</cNF>
@@ -15,7 +15,7 @@
       <cMunFG>3550308</cMunFG>
       <tpImp>1</tpImp>
       <tpEmis>1</tpEmis>
-      <cDV>1</cDV>
+      <cDV>6</cDV>
       <tpAmb>2</tpAmb>
       <finNFe>1</finNFe>
       <indFinal>1</indFinal>
@@ -41,7 +41,7 @@
       <CRT>1</CRT>
     </emit>
     <dest>
-      <CNPJ>99888777000166</CNPJ>
+      <CNPJ>99888777000100</CNPJ>
       <xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome>
       <enderDest>
         <xLgr>AV TESTE DESTINATARIO</xLgr>

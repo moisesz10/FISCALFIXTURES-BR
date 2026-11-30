@@ -35,6 +35,10 @@ jobs:
       - name: Run pytest with coverage
         run: uv run pytest --cov=fiscalfixtures --cov-report=term-missing --cov-report=xml
 
+      - name: Verify package build (sdist, wheel, twine)
+        if: matrix.python-version == '3.12'
+        run: uv build && uvx twine check dist/*
+
       - name: Upload coverage artifact
         if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@v4

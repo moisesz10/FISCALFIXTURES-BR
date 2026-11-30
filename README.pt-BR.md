@@ -109,6 +109,9 @@ fiscalfixtures validate sample.xml --xsd caminho/para/nfe_v4.00.xsd
 # Listar cenários de teste reutilizáveis
 fiscalfixtures scenarios
 
+# Consultar versões de schemas suportadas e disponibilidade local
+fiscalfixtures schemas
+
 # Exibir versão instalada
 fiscalfixtures version
 ```

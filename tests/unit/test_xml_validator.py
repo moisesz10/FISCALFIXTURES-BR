@@ -118,3 +118,30 @@ def test_validate_structural_edge_cases() -> None:
     res2 = validate_xml(missing_versao)
     assert res2.is_valid is False
     assert any("versao" in err for err in res2.errors)
+
+
+def test_security_rejects_deep_nesting_truncated_binary_and_bad_encoding(tmp_path: Path) -> None:
+    # Deeply nested XML (> DEFAULT_MAX_DEPTH)
+    depth = 80
+    deep_xml = ("<a>" * depth) + "x" + ("</a>" * depth)
+    res_deep = validate_xml_string(deep_xml)
+    assert res_deep.is_valid is False
+    assert res_deep.validation_stage == "well_formedness"
+    assert any("nesting depth" in err for err in res_deep.errors)
+
+    # Truncated XML
+    res_trunc = validate_xml_string('<?xml version="1.0"?><NFe><infNFe')
+    assert res_trunc.is_valid is False
+    assert res_trunc.validation_stage == "well_formedness"
+
+    # Non-XML binary file
+    bin_file = tmp_path / "not_xml.bin"
+    bin_file.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+    res_bin = validate_xml_file(bin_file)
+    assert res_bin.is_valid is False
+    assert res_bin.validation_stage == "well_formedness"
+
+    # Invalid UTF-8 bytes
+    res_enc = validate_xml_string(b"<NFe>\xff\xfe</NFe>")
+    assert res_enc.is_valid is False
+    assert res_enc.validation_stage == "well_formedness"
