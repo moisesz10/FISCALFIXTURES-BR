@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST DATA ONLY - INTENTIONALLY MALFORMED XML -->
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe35261111222333000181550010000000011000000019" versao="4.00">
+    <det nItem="1">
+      <prod>
+        <cProd>TEST-ERR</cProd>
+        <xProd>PRODUTO COM TAG NAO FECHADA
+      </prod>
+    </det>
+  </infNFe>
+</NFe>

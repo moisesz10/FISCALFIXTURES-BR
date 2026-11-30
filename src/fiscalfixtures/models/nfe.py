@@ -1,0 +1,139 @@
+"""Domain models for NF-e fixtures, generation, and validation."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class FixtureMetadata(BaseModel):
+    """Metadata describing a curated test XML fixture."""
+
+    id: str = Field(..., description="Unique fixture identifier (e.g. 'nfe/basic').")
+    document_type: str = Field(..., description="Fiscal document type (e.g. 'NF-e').")
+    description: str = Field(..., description="Human-readable description of the fixture.")
+    scenario: str = Field(..., description="Scenario classification.")
+    layout_version: str = Field(..., description="Applicable layout version (e.g. '4.00').")
+    created_at: date = Field(..., description="Fixture creation date.")
+    expected_valid: bool = Field(..., description="Whether the fixture is expected to be valid.")
+    documentation: str = Field(..., description="Detailed explanation of what the fixture tests.")
+    filename: str = Field(..., description="Relative XML filename inside the fixture data store.")
+
+
+class ValidationResult(BaseModel):
+    """Structured result returned by XML validators."""
+
+    is_valid: bool = Field(..., description="True when all executed validation stages passed.")
+    errors: list[str] = Field(default_factory=list, description="Validation errors encountered.")
+    warnings: list[str] = Field(
+        default_factory=list, description="Non-fatal warnings or test-data notices."
+    )
+    document_type: str | None = Field(
+        default=None, description="Detected document type (e.g. 'NF-e'), if identifiable."
+    )
+    schema_version: str | None = Field(
+        default=None, description="Detected schema/layout version (e.g. '4.00'), if present."
+    )
+    validation_stage: Literal[
+        "well_formedness",
+        "structural",
+        "xsd",
+        "business_rules",
+        "completed",
+    ] = Field(..., description="Deepest validation stage reached or failed.")
+
+
+class NFeAddress(BaseModel):
+    """Fictional Brazilian address for NF-e issuer or recipient."""
+
+    xLgr: str = Field(default="RUA FICTICIA DE TESTE", min_length=2, max_length=60)
+    nro: str = Field(default="100", min_length=1, max_length=60)
+    xBairro: str = Field(default="CENTRO", min_length=2, max_length=60)
+    cMun: str = Field(default="3550308", pattern=r"^\d{7}$")
+    xMun: str = Field(default="SAO PAULO", min_length=2, max_length=60)
+    UF: str = Field(default="SP", pattern=r"^[A-Z]{2}$")
+    CEP: str = Field(default="01001000", pattern=r"^\d{8}$")
+    cPais: str = Field(default="1058", pattern=r"^\d{4}$")
+    xPais: str = Field(default="BRASIL", min_length=2, max_length=60)
+
+
+class NFeParty(BaseModel):
+    """Fictional issuer or recipient party for NF-e generation."""
+
+    CNPJ: str | None = Field(default="11222333000181", pattern=r"^\d{14}$")
+    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    xNome: str = Field(
+        default="EMPRESA FICTICIA DE TESTE LTDA",
+        min_length=2,
+        max_length=60,
+    )
+    xFant: str | None = Field(default="FICTICIA TESTE", max_length=60)
+    IE: str = Field(default="110042490114", max_length=14)
+    CRT: Literal["1", "2", "3"] = Field(default="3")
+    indIEDest: Literal["1", "2", "9"] = Field(default="1")
+    ender: NFeAddress = Field(default_factory=NFeAddress)
+
+    @field_validator("CNPJ", "CPF")
+    @classmethod
+    def _strip_whitespace(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()
+
+
+class NFeProduct(BaseModel):
+    """Product item for NF-e generation."""
+
+    cProd: str = Field(default="TEST-001", min_length=1, max_length=60)
+    xProd: str = Field(default="PRODUTO FICTICIO DE TESTE", min_length=1, max_length=120)
+    NCM: str = Field(default="84713012", pattern=r"^\d{8}$")
+    CFOP: str = Field(default="5102", pattern=r"^\d{4}$")
+    uCom: str = Field(default="UN", min_length=1, max_length=6)
+    qCom: Decimal = Field(default=Decimal("1.0000"), gt=Decimal("0"))
+    vUnCom: Decimal = Field(default=Decimal("100.00"), gt=Decimal("0"))
+    vDesc: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    vFrete: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    orig: str = Field(default="0", pattern=r"^\d$")
+    cst_icms: str = Field(default="00", pattern=r"^\d{2,3}$")
+    aliquota_icms: Decimal = Field(default=Decimal("18.00"), ge=Decimal("0"), le=Decimal("100"))
+
+    @property
+    def vProd(self) -> Decimal:
+        """Total gross product value (qCom * vUnCom) rounded to 2 decimal places."""
+        return (self.qCom * self.vUnCom).quantize(Decimal("0.01"))
+
+
+class NFeConfig(BaseModel):
+    """Configuration for generating a fictional NF-e XML document."""
+
+    scenario: str = Field(default="basic")
+    natOp: str = Field(default="VENDA DE MERCADORIA FICTICIA", min_length=1, max_length=60)
+    serie: int = Field(default=1, ge=1, le=999)
+    nNF: int = Field(default=1, ge=1, le=999999999)
+    cUF: str = Field(default="35", pattern=r"^\d{2}$")
+    tpNF: Literal["0", "1"] = Field(default="1")
+    idDest: Literal["1", "2", "3"] = Field(default="1")
+    finNFe: Literal["1", "2", "3", "4"] = Field(default="1")
+    modFrete: Literal["0", "1", "2", "3", "4", "9"] = Field(default="9")
+    issuer: NFeParty = Field(default_factory=NFeParty)
+    recipient: NFeParty = Field(
+        default_factory=lambda: NFeParty(
+            CNPJ="99888777000166",
+            xNome="CLIENTE FICTICIO DE TESTE S.A.",
+            xFant="CLIENTE TESTE",
+            IE="110042490115",
+            indIEDest="1",
+            ender=NFeAddress(
+                xLgr="AV TESTE DESTINATARIO",
+                nro="200",
+                xBairro="JARDIM TESTE",
+                CEP="01310100",
+            ),
+        )
+    )
+    products: list[NFeProduct] = Field(default_factory=list)
+    freight: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    discount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    additional_info: str | None = Field(default=None, max_length=2000)
+    simples_nacional: bool = Field(default=False)

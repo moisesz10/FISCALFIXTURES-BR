@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-11-30
+
+### Added
+- Initial `src/fiscalfixtures` package layout with Python 3.11+ support and `py.typed`.
+- Curated fictional NF-e 4.00 XML fixtures (`nfe/basic`, `nfe/multiple-products`, `nfe/freight-and-discount`, `nfe/additional-info`, `nfe/simples-nacional`, and invalid edge-case fixtures).
+- Secure fixture loader (`load_fixture`, `get_fixture_metadata`, `list_fixtures`) with path-traversal protection.
+- Deterministic NF-e 4.00 XML generator (`NFeGenerator`) supporting multiple scenarios and custom issuer/recipient/products.
+- Multi-stage secure XML validator (`validate_xml`, `SchemaValidator`) with XXE/DTD protection and optional local XSD validation.
+- Reusable testing scenarios catalog (`list_scenarios`, `get_scenario`, `get_scenario_payload`).
+- Typer CLI (`fiscalfixtures`) with `list`, `info`, `generate`, `validate`, `scenarios`, and `version` commands.
+- Unit and integration test suite with pytest and coverage reporting.
+- GitHub Actions CI workflows (`tests.yml`, `lint.yml`, `release.yml`), issue/PR templates, and MkDocs documentation.

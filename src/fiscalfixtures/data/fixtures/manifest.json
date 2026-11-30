@@ -1,0 +1,103 @@
+{
+  "fixtures": [
+    {
+      "id": "nfe/basic",
+      "document_type": "NF-e",
+      "description": "Basic NF-e 4.00 fictional document with a single product item in homologation environment (tpAmb=2).",
+      "scenario": "basic",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": true,
+      "documentation": "Represents a minimal structurally valid NF-e 4.00 XML with fictional issuer, recipient, one product (NCM 84713012, CFOP 5102), ICMS00, PIS, COFINS, and totals.",
+      "filename": "nfe/basic.xml"
+    },
+    {
+      "id": "nfe/multiple-products",
+      "document_type": "NF-e",
+      "description": "NF-e 4.00 fictional document containing three distinct product items.",
+      "scenario": "multiple_products",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": true,
+      "documentation": "Tests multi-item <det nItem='...'> iteration, per-item tax blocks, and aggregated <ICMSTot> totals.",
+      "filename": "nfe/multiple_products.xml"
+    },
+    {
+      "id": "nfe/freight-and-discount",
+      "document_type": "NF-e",
+      "description": "NF-e 4.00 fictional document with freight (vFrete) and discount (vDesc) values.",
+      "scenario": "freight_and_discount",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": true,
+      "documentation": "Demonstrates how vFrete and vDesc affect vNF calculation: vNF = vProd - vDesc + vFrete.",
+      "filename": "nfe/freight_and_discount.xml"
+    },
+    {
+      "id": "nfe/additional-info",
+      "document_type": "NF-e",
+      "description": "NF-e 4.00 fictional document with <infAdic> (infAdFisco and infCpl).",
+      "scenario": "additional_info",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": true,
+      "documentation": "Useful for testing parsers that extract taxpayer and fiscal observation notes from <infAdic>.",
+      "filename": "nfe/additional_info.xml"
+    },
+    {
+      "id": "nfe/simples-nacional",
+      "document_type": "NF-e",
+      "description": "NF-e 4.00 fictional document issued by a Simples Nacional (CRT=1) taxpayer using ICMSSN102 (CSOSN 102).",
+      "scenario": "simples_nacional",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": true,
+      "documentation": "Covers Simples Nacional tax tag structure (<ICMSSN102> with CSOSN 102) instead of normal regime <ICMS00>.",
+      "filename": "nfe/simples_nacional.xml"
+    },
+    {
+      "id": "nfe/invalid-malformed",
+      "document_type": "NF-e",
+      "description": "Malformed NF-e XML with an unclosed tag to test XML parser error handling.",
+      "scenario": "malformed_xml",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": false,
+      "documentation": "Intentionally broken XML syntax (<xProd> not closed) to verify well-formedness validation failure.",
+      "filename": "nfe/invalid_malformed.xml"
+    },
+    {
+      "id": "nfe/invalid-missing-fields",
+      "document_type": "NF-e",
+      "description": "NF-e XML missing the required <emit> (issuer) block.",
+      "scenario": "missing_required_field",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": false,
+      "documentation": "Well-formed XML that fails structural NF-e validation because the mandatory <emit> element is absent.",
+      "filename": "nfe/invalid_missing_fields.xml"
+    },
+    {
+      "id": "nfe/invalid-values",
+      "document_type": "NF-e",
+      "description": "NF-e XML containing non-numeric value in <vProd>.",
+      "scenario": "invalid_numeric_value",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": false,
+      "documentation": "Well-formed XML with invalid numeric literal 'ABC' inside <vProd> to test data-type validation.",
+      "filename": "nfe/invalid_values.xml"
+    },
+    {
+      "id": "nfe/invalid-missing-namespace",
+      "document_type": "NF-e",
+      "description": "NF-e XML missing the required Portal Fiscal namespace.",
+      "scenario": "missing_namespace",
+      "layout_version": "4.00",
+      "created_at": "2026-11-30",
+      "expected_valid": false,
+      "documentation": "Well-formed XML where <NFe> omits xmlns='http://www.portalfiscal.inf.br/nfe'.",
+      "filename": "nfe/invalid_missing_namespace.xml"
+    }
+  ]
+}

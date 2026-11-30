@@ -1,0 +1,17 @@
+site_name: FiscalFixtures BR
+site_description: Brazilian Fiscal Documents Testing Toolkit
+theme:
+  name: material
+  palette:
+    primary: green
+    accent: teal
+
+nav:
+  - Getting Started: getting-started.md
+  - Installation: installation.md
+  - NF-e Fixtures: nfe.md
+  - XML Validation: xml-validation.md
+  - Generators: generators.md
+  - Scenarios: scenarios.md
+  - Contributing: contributing.md
+  - Security: security.md

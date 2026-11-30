@@ -1,0 +1,10 @@
+.venv/
+dist/
+build/
+site/
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.xml
+uv.lock

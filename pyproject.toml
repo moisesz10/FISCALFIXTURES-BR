@@ -1,0 +1,141 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fiscalfixtures-br"
+version = "0.1.0"
+description = "Brazilian Fiscal Documents Testing Toolkit — fictional XML fixtures, NF-e generator, and secure XML validator."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "FiscalFixtures BR Contributors" },
+]
+keywords = [
+    "nfe",
+    "nfce",
+    "cte",
+    "brazil",
+    "fiscal",
+    "xml",
+    "testing",
+    "fixtures",
+    "sefaz",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Text Processing :: Markup :: XML",
+    "Typing :: Typed",
+]
+dependencies = [
+    "lxml>=5.0.0",
+    "pydantic>=2.7.0",
+    "typer>=0.12.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "coverage[toml]>=7.6.0",
+    "lxml-stubs>=0.5.1",
+    "mypy>=1.11.0",
+    "pre-commit>=3.8.0",
+    "pytest>=8.3.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.6.0",
+]
+docs = [
+    "mkdocs>=1.6.0",
+    "mkdocs-material>=9.5.0",
+]
+
+[project.scripts]
+fiscalfixtures = "fiscalfixtures.cli.main:app"
+
+[project.urls]
+Homepage = "https://github.com/fiscalfixtures-br/fiscalfixtures-br"
+Documentation = "https://github.com/fiscalfixtures-br/fiscalfixtures-br/tree/main/docs"
+Repository = "https://github.com/fiscalfixtures-br/fiscalfixtures-br"
+Issues = "https://github.com/fiscalfixtures-br/fiscalfixtures-br/issues"
+Changelog = "https://github.com/fiscalfixtures-br/fiscalfixtures-br/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fiscalfixtures"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/examples",
+    "/invalid-examples",
+    "/schemas",
+    "/docs",
+    "/README.md",
+    "/README.pt-BR.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "B",
+    "C4",
+    "UP",
+    "SIM",
+    "RUF",
+]
+ignore = [
+    "B008",  # Typer uses function calls in default arguments
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fiscalfixtures"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+
+[tool.coverage.run]
+source = ["src/fiscalfixtures"]
+branch = true
+omit = ["*/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]

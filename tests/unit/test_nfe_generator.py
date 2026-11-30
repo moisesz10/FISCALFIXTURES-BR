@@ -1,0 +1,100 @@
+"""Unit tests for the NF-e XML generator."""
+
+from decimal import Decimal
+
+import pytest
+
+from fiscalfixtures.exceptions import GeneratorError
+from fiscalfixtures.generators import NFeGenerator
+from fiscalfixtures.models import NFeParty, NFeProduct
+from fiscalfixtures.validators import validate_xml
+
+
+def test_deterministic_generation_with_seed() -> None:
+    gen_a = NFeGenerator(seed=42)
+    gen_b = NFeGenerator(seed=42)
+
+    xml_a = gen_a.generate(scenario="basic", products=2)
+    xml_b = gen_b.generate(scenario="basic", products=2)
+
+    assert xml_a == xml_b
+    assert "TEST DATA ONLY" in xml_a
+    assert "<tpAmb>2</tpAmb>" in xml_a
+
+    result = validate_xml(xml_a)
+    assert result.is_valid is True
+    assert result.document_type == "NF-e"
+    assert result.schema_version == "4.00"
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "basic",
+        "multiple_products",
+        "freight_and_discount",
+        "additional_info",
+        "simples_nacional",
+    ],
+)
+def test_all_supported_scenarios_generate_valid_xml(scenario: str) -> None:
+    generator = NFeGenerator(seed=100)
+    xml = generator.generate(scenario=scenario)
+    result = validate_xml(xml)
+    assert result.is_valid is True
+    assert result.errors == []
+
+
+def test_custom_issuer_recipient_and_products() -> None:
+    issuer = NFeParty(CNPJ="22333444000155", xNome="EMISSOR CUSTOM FICTICIO LTDA")
+    recipient = NFeParty(CNPJ="55666777000188", xNome="DESTINATARIO CUSTOM FICTICIO")
+    products = [
+        NFeProduct(
+            cProd="SKU-10",
+            xProd="NOTEBOOK FICTICIO",
+            qCom=Decimal("2.0000"),
+            vUnCom=Decimal("1500.00"),
+        )
+    ]
+
+    generator = NFeGenerator(seed=7)
+    xml = generator.generate(
+        issuer=issuer,
+        recipient=recipient,
+        products=products,
+        freight="50.00",
+        discount="100.00",
+        additional_info="OBS DE TESTE CUSTOMIZADA",
+    )
+
+    assert "EMISSOR CUSTOM FICTICIO LTDA" in xml
+    assert "DESTINATARIO CUSTOM FICTICIO" in xml
+    assert "NOTEBOOK FICTICIO" in xml
+    assert "<vProd>3000.00</vProd>" in xml
+    assert "<vFrete>50.00</vFrete>" in xml
+    assert "<vDesc>100.00</vDesc>" in xml
+    assert "<vNF>2950.00</vNF>" in xml
+    assert "OBS DE TESTE CUSTOMIZADA" in xml
+    assert validate_xml(xml).is_valid is True
+
+
+def test_generator_error_handling() -> None:
+    generator = NFeGenerator(seed=1)
+
+    with pytest.raises(GeneratorError, match="Unknown NF-e scenario"):
+        generator.generate(scenario="nonexistent")
+
+    with pytest.raises(GeneratorError, match="at least 1"):
+        generator.generate(products=0)
+
+    with pytest.raises(GeneratorError, match="cannot be empty"):
+        generator.generate(products=[])
+
+    with pytest.raises(GeneratorError, match="non-negative"):
+        generator.generate(freight="-10.00")
+
+    with pytest.raises(GeneratorError, match="exceeds total"):
+        generator.generate(
+            products=[NFeProduct(qCom=Decimal("1"), vUnCom=Decimal("50.00"))],
+            discount="100.00",
+        )

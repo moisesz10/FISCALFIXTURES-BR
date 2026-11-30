@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST DATA ONLY - INTENTIONALLY INVALID NUMERIC VALUE IN <vProd> -->
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe35261111222333000181550010000000011000000019" versao="4.00">
+    <ide>
+      <cUF>35</cUF>
+      <natOp>VENDA FICTICIA</natOp>
+      <mod>55</mod>
+      <serie>1</serie>
+      <nNF>1</nNF>
+      <tpAmb>2</tpAmb>
+    </ide>
+    <emit>
+      <CNPJ>11222333000181</CNPJ>
+      <xNome>EMPRESA FICTICIA DE TESTE LTDA</xNome>
+    </emit>
+    <dest>
+      <CNPJ>99888777000166</CNPJ>
+      <xNome>DESTINATARIO FICTICIO</xNome>
+    </dest>
+    <det nItem="1">
+      <prod>
+        <cProd>TEST-001</cProd>
+        <xProd>PRODUTO COM VALOR INVALIDO</xProd>
+        <qCom>1.0000</qCom>
+        <vUnCom>100.00</vUnCom>
+        <vProd>ABC</vProd>
+      </prod>
+    </det>
+    <total>
+      <ICMSTot>
+        <vProd>100.00</vProd>
+        <vNF>100.00</vNF>
+      </ICMSTot>
+    </total>
+    <transp>
+      <modFrete>9</modFrete>
+    </transp>
+  </infNFe>
+</NFe>
