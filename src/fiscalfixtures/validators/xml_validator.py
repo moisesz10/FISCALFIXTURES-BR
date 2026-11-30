@@ -373,11 +373,11 @@ def _validate_tree(
         xnome_val = _elem_text(xnome_node) if xnome_node is not None else None
         if xnome_node is None or not (xnome_val and xnome_val.strip()):
             errors.append(f"Missing required <xNome> inside <{party_tag}>.")
-        if (
-            party_tag == "emit"
-            and _find_child(party_node, "CNPJ", namespace) is None
-            and _find_child(party_node, "CPF", namespace) is None
-        ):
+        cnpj_node = _find_child(party_node, "CNPJ", namespace)
+        cpf_node = _find_child(party_node, "CPF", namespace)
+        if cnpj_node is not None and cpf_node is not None:
+            errors.append(f"<{party_tag}> cannot contain both <CNPJ> and <CPF>.")
+        elif party_tag == "emit" and cnpj_node is None and cpf_node is None:
             errors.append("Missing <CNPJ> or <CPF> inside <emit>.")
         addr_node = _find_child(party_node, addr_tag, namespace)
         if addr_node is not None:
@@ -385,6 +385,18 @@ def _validate_tree(
             uf_val = (_elem_text(uf_node) or "").strip().upper() if uf_node is not None else ""
             if uf_node is not None and uf_val not in BRAZILIAN_UFS and uf_val != "EX":
                 errors.append(f"Invalid <UF> '{uf_val}' inside <{addr_tag}>.")
+            cmun_node = _find_child(addr_node, "cMun", namespace)
+            cmun_val = (_elem_text(cmun_node) or "").strip() if cmun_node is not None else ""
+            expected_addr_cuf = UF_TO_CUF.get(uf_val)
+            if (
+                expected_addr_cuf is not None
+                and re.fullmatch(r"\d{7}", cmun_val)
+                and cmun_val[:2] != expected_addr_cuf
+            ):
+                errors.append(
+                    f"<{addr_tag}>/<cMun> '{cmun_val}' does not match <UF> '{uf_val}' "
+                    f"(expected prefix '{expected_addr_cuf}')."
+                )
 
     # Validate numeric & required fields in <det>/<prod> and <total>/<ICMSTot>
     det_nodes = _findall_children(inf_nfe, "det", namespace)
@@ -627,6 +639,17 @@ def _validate_business_rules(
                         f"Access key <cUF> ({chave[0:2]}) diverges from <emit>/<enderEmit>/<UF> "
                         f"'{uf_txt}' (expected {expected_cuf})."
                     )
+            cmun_fg_node = (
+                _find_child(ide_node, "cMunFG", namespace) if ide_node is not None else None
+            )
+            cmun_fg_val = (
+                (_elem_text(cmun_fg_node) or "").strip() if cmun_fg_node is not None else ""
+            )
+            if re.fullmatch(r"\d{7}", cmun_fg_val) and cmun_fg_val[:2] != chave[0:2]:
+                errors.append(
+                    f"<ide>/<cMunFG> '{cmun_fg_val}' does not match access key <cUF> "
+                    f"('{chave[0:2]}')."
+                )
 
     ide_for_fin = _find_child(inf_nfe, "ide", namespace)
     fin_node = _find_child(ide_for_fin, "finNFe", namespace) if ide_for_fin is not None else None

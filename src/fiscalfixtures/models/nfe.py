@@ -112,6 +112,8 @@ class NFeParty(BaseModel):
     def _validate_document_id(self) -> NFeParty:
         if self.CNPJ is None and self.CPF is None:
             raise ValueError("Either CNPJ or CPF must be provided.")
+        if self.CNPJ is not None and self.CPF is not None:
+            raise ValueError("Provide either CNPJ or CPF, not both.")
         if self.CNPJ is not None and not is_valid_cnpj(self.CNPJ):
             raise ValueError(f"Invalid CNPJ check digits: '{self.CNPJ}'.")
         if self.CPF is not None and not is_valid_cpf(self.CPF):

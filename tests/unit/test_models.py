@@ -30,6 +30,16 @@ def test_nfe_party_validates_cnpj_and_cpf() -> None:
     party_cpf = NFeParty(CNPJ=None, CPF="52998224725")
     assert party_cpf.CPF == "52998224725"
 
+    with pytest.raises(PydanticValidationError, match="not both"):
+        NFeParty(CNPJ="11222333000181", CPF="52998224725")
+
+    with pytest.raises(PydanticValidationError, match="not both"):
+        NFeParty(CNPJ="00.000.000/E08G-12", CPF="52998224725")
+
+    party_alnum = NFeParty(CNPJ="00.000.000/E08G-12")
+    with pytest.raises(PydanticValidationError, match="not both"):
+        party_alnum.CPF = "52998224725"
+
 
 @pytest.mark.parametrize("bad_dec", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")])
 def test_models_reject_non_finite_decimals(bad_dec: Decimal) -> None:
