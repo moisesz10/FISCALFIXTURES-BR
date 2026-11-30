@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secure fixture loader (`load_fixture`, `get_fixture_metadata`, `list_fixtures`) with path-traversal protection.
 - Deterministic NF-e 4.00 XML generator (`NFeGenerator`) supporting multiple scenarios and custom issuer/recipient/products.
 - Full numeric and alphanumeric CNPJ support (Receita Federal ASCII-48 mod-11, effective July 2026, e.g. `00.000.000/E08G-12`) across `fiscal_rules`, `NFeParty`, `NFeGenerator`, access key (`chNFe`) check digits, and `xml_validator`.
-- Strict Pydantic `validate_assignment=True`, official 27 Brazilian UFs (+ `EX`), finite `Decimal` enforcement (`NaN`/`Infinity` rejected), and explicit `difal_uf_dest_aliquota` + `difal_fcp_aliquota` handling.
+- Strict Pydantic `validate_assignment=True`, exclusive `CNPJ` or `CPF` enforcement in `NFeParty` and XML `<emit>`/`<dest>`, official 27 Brazilian UFs (+ `EX`), IBGE `UF`/`cUF`/`cMun` consistency checks, finite `Decimal` enforcement (`NaN`/`Infinity` rejected), and explicit `difal_uf_dest_aliquota` + `difal_fcp_aliquota` handling.
 - Multi-stage secure XML validator (`validate_xml`, `SchemaValidator`) with XXE/DTD protection, symlink/cycle/depth/size limits, optional local versioned XSD validation (`SchemaValidator.from_version`), and SHA-256 schema integrity verification (`verify_schema_integrity`).
 - Modular `DocumentType` enum and `DocumentGenerator` protocol for future document types (`NFC-e`, `CT-e`, `MDF-e`).
 - Reusable testing scenarios catalog (`list_scenarios`, `get_scenario`, `get_scenario_payload`).

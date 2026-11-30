@@ -43,9 +43,13 @@ FiscalFixtures BR solves this by offering:
 
 ## Installation
 
+Install from GitHub (pre-PyPI release):
+
 ```bash
-pip install fiscalfixtures-br
+pip install git+https://github.com/moisesz10/FISCALFIXTURES-BR.git
 ```
+
+> **Note:** PyPI publication (`pip install fiscalfixtures-br`) is planned for the first public release (`v0.1.0` / `v1.0.0`).
 
 For local development with `uv`:
 

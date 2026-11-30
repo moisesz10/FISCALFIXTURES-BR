@@ -152,3 +152,43 @@ def test_missing_or_empty_access_key_fields_are_rejected() -> None:
         assert any(field_name in err for err in res_empty.errors), (
             f"Empty <{field_name}> not reported in {res_empty.errors}"
         )
+
+
+def test_rejects_simultaneous_cnpj_and_cpf_and_cmun_uf_mismatch() -> None:
+    base_xml = load_fixture("nfe/basic")
+
+    # Simultaneous <CNPJ> and <CPF> in <emit>
+    both_emit = base_xml.replace(
+        "<CNPJ>11222333000181</CNPJ>",
+        "<CNPJ>11222333000181</CNPJ>\n      <CPF>52998224725</CPF>",
+    )
+    res_emit = validate_xml(both_emit)
+    assert res_emit.is_valid is False
+    assert res_emit.validation_stage == "structural"
+    assert any("cannot contain both" in err for err in res_emit.errors)
+
+    # Simultaneous <CNPJ> and <CPF> in <dest>
+    both_dest = base_xml.replace(
+        "<CNPJ>99888777000100</CNPJ>",
+        "<CNPJ>99888777000100</CNPJ>\n      <CPF>52998224725</CPF>",
+    )
+    res_dest = validate_xml(both_dest)
+    assert res_dest.is_valid is False
+    assert res_dest.validation_stage == "structural"
+    assert any("cannot contain both" in err for err in res_dest.errors)
+
+    # <enderEmit>/<cMun> (RJ 3304557) mismatch with <UF> SP (35)
+    bad_cmun = base_xml.replace(
+        "<cMun>3550308</cMun>\n        <xMun>", "<cMun>3304557</cMun>\n        <xMun>"
+    )
+    res_cmun = validate_xml(bad_cmun)
+    assert res_cmun.is_valid is False
+    assert res_cmun.validation_stage == "structural"
+    assert any("cMun" in err for err in res_cmun.errors)
+
+    # <ide>/<cMunFG> (3304557) mismatch with access key <cUF> (35)
+    bad_cmun_fg = base_xml.replace("<cMunFG>3550308</cMunFG>", "<cMunFG>3304557</cMunFG>")
+    res_cmun_fg = validate_xml(bad_cmun_fg)
+    assert res_cmun_fg.is_valid is False
+    assert res_cmun_fg.validation_stage == "business_rules"
+    assert any("cMunFG" in err for err in res_cmun_fg.errors)
