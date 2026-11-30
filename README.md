@@ -22,6 +22,7 @@ Developers building ERPs, accounting software, e-commerce checkouts, and fiscal 
 FiscalFixtures BR solves this by offering:
 
 - **Curated Fictional XML Fixtures:** Ready-to-use valid and intentionally invalid NF-e 4.00 XMLs.
+- **Numeric & Alphanumeric CNPJ Support:** Validates and generates both traditional numeric CNPJs and July 2026 alphanumeric CNPJs (`[A-Z0-9]{12}[0-9]{2}`, Receita Federal ASCII-48 mod-11, e.g. `00.000.000/E08G-12`).
 - **Deterministic NF-e Generator:** Generate customizable NF-e 4.00 XMLs with `seed` support for reproducible tests.
 - **Secure Multi-Stage XML Validator:** Distinguishes well-formedness, NF-e structural rules, and optional local XSD validation with XXE/DTD protection enabled by default.
 - **Reusable Testing Scenarios:** Standardized scenarios (`valid_xml`, `malformed_xml`, `missing_required_field`, `invalid_numeric_value`, `missing_namespace`, `xxe_payload`, etc.).

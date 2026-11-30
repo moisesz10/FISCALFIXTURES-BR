@@ -1,12 +1,15 @@
 """Documented Brazilian fiscal validation helpers (MOC NF-e 4.00 / Receita Federal).
 
 All rules implemented here are based on public official specifications:
-- Receita Federal do Brasil: CNPJ (14 digits, mod-11) and CPF (11 digits, mod-11).
+- Receita Federal do Brasil:
+  - Numeric & Alphanumeric CNPJ (14 positions: ``[A-Z0-9]{12}[0-9]{2}``, ASCII-48 mod-11).
+  - CPF (11 digits, mod-11).
 - Manual de Orientação do Contribuinte (MOC) NF-e 4.00:
-  - 44-digit Access Key (chNFe) structure and modulo-11 check digit (cDV).
+  - 44-position Access Key (chNFe) structure and modulo-11 check digit (cDV).
   - Document model (mod=55 for NF-e), layout version (4.00), serie/nNF ranges.
   - Item NCM (8 digits) and CFOP (4 digits) format.
   - ICMSTot consistency (sum of item vProd, vNF total formula, sum of detPag/vPag).
+- Resoluções do Senado Federal nº 22/1989 e nº 13/2012 (interstate ICMS rates 4%, 7%, 12%).
 """
 
 from __future__ import annotations
@@ -15,6 +18,12 @@ import re
 from decimal import Decimal
 
 _REPEATED_DIGITS_RE = re.compile(r"^(\d)\1+$")
+_CNPJ_PLAIN_RE = re.compile(r"^[A-Z0-9]{12}[0-9]{2}$")
+_CNPJ_FORMATTED_RE = re.compile(
+    r"^[A-Za-z0-9]{2}\.[A-Za-z0-9]{3}\.[A-Za-z0-9]{3}/[A-Za-z0-9]{4}-[0-9]{2}$"
+)
+_NFE_KEY_RE = re.compile(r"^[0-9]{6}[A-Z0-9]{12}[0-9]{2}[0-9]{24}$")
+
 BRAZILIAN_UFS: frozenset[str] = frozenset(
     {
         "AC",
@@ -70,24 +79,57 @@ def resolve_interstate_icms_rate(
     return Decimal("12.00")
 
 
+def normalize_cnpj(cnpj: str) -> str:
+    """Normalize a numeric or alphanumeric CNPJ to 14 uppercase ASCII characters.
+
+    Accepts either plain 14-character ``[A-Za-z0-9]{12}[0-9]{2}`` or exact
+    standard punctuation ``XX.XXX.XXX/XXXX-XX``. Rejects internal spaces,
+    non-ASCII Unicode lookalikes, and arbitrary symbols.
+    """
+    if not isinstance(cnpj, str) or not cnpj.isascii():
+        raise ValueError("CNPJ must be an ASCII string.")
+    trimmed = cnpj.strip()
+    if _CNPJ_FORMATTED_RE.fullmatch(trimmed):
+        cleaned = trimmed.replace(".", "").replace("/", "").replace("-", "").upper()
+    else:
+        cleaned = trimmed.upper()
+    if not _CNPJ_PLAIN_RE.fullmatch(cleaned):
+        raise ValueError(
+            f"Invalid CNPJ format '{cnpj}'. Expected 14 chars [A-Z0-9]{{12}}[0-9]{{2}} "
+            "or formatted XX.XXX.XXX/XXXX-XX."
+        )
+    return cleaned
+
+
 def is_valid_cnpj(cnpj: str) -> bool:
-    """Validate a 14-digit CNPJ using Receita Federal modulo-11 check digits."""
-    digits = cnpj.strip()
-    if not re.fullmatch(r"\d{14}", digits) or _REPEATED_DIGITS_RE.match(digits):
+    """Validate a numeric or alphanumeric 14-char CNPJ using Receita Federal mod-11.
+
+    Per Receita Federal technical specification (effective July 2026):
+    - First 12 positions accept ASCII ``0-9`` and ``A-Z``; each character value
+      is ``ord(ch) - 48``.
+    - Last 2 positions are strictly numeric check digits (``0-9``).
+    - Weights ``2..9`` (right-to-left) modulo 11.
+    """
+    try:
+        normalized = normalize_cnpj(cnpj)
+    except ValueError:
+        return False
+
+    if _REPEATED_DIGITS_RE.match(normalized):
         return False
 
     weights_1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-    total_1 = sum(int(digits[i]) * weights_1[i] for i in range(12))
+    total_1 = sum((ord(normalized[i]) - 48) * weights_1[i] for i in range(12))
     rem_1 = total_1 % 11
     dv_1 = 0 if rem_1 < 2 else 11 - rem_1
-    if int(digits[12]) != dv_1:
+    if int(normalized[12]) != dv_1:
         return False
 
     weights_2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-    total_2 = sum(int(digits[i]) * weights_2[i] for i in range(13))
+    total_2 = sum((ord(normalized[i]) - 48) * weights_2[i] for i in range(13))
     rem_2 = total_2 % 11
     dv_2 = 0 if rem_2 < 2 else 11 - rem_2
-    return int(digits[13]) == dv_2
+    return int(normalized[13]) == dv_2
 
 
 def is_valid_cpf(cpf: str) -> bool:
@@ -109,21 +151,29 @@ def is_valid_cpf(cpf: str) -> bool:
 
 
 def compute_nfe_key_dv(key43: str) -> str:
-    """Compute the modulo-11 check digit (cDV) for a 43-digit NF-e key prefix (MOC 4.00)."""
+    """Compute the modulo-11 check digit (cDV) for a 43-char NF-e key prefix.
+
+    Uses ``ord(ch) - 48`` so both numeric (0-9) and alphanumeric CNPJ issuer
+    positions (A-Z, 0-9) are handled consistently per Receita Federal / MOC 4.00.
+    """
     weights = [2, 3, 4, 5, 6, 7, 8, 9]
-    total = sum(int(ch) * weights[idx % len(weights)] for idx, ch in enumerate(reversed(key43)))
+    total = sum(
+        (ord(ch) - 48) * weights[idx % len(weights)] for idx, ch in enumerate(reversed(key43))
+    )
     remainder = total % 11
     dv = 0 if remainder in (0, 1) else 11 - remainder
     return str(dv)
 
 
 def is_valid_nfe_access_key(chave: str) -> bool:
-    """Validate a 44-digit NF-e access key (chNFe) and its modulo-11 check digit."""
-    digits = chave.strip()
-    if not re.fullmatch(r"\d{44}", digits):
+    """Validate a 44-char NF-e access key (chNFe) and its modulo-11 check digit."""
+    if not chave.isascii():
         return False
-    expected_dv = compute_nfe_key_dv(digits[:43])
-    return digits[43] == expected_dv
+    normalized = chave.strip().upper()
+    if not _NFE_KEY_RE.fullmatch(normalized):
+        return False
+    expected_dv = compute_nfe_key_dv(normalized[:43])
+    return normalized[43] == expected_dv
 
 
 def calculate_expected_vnf(

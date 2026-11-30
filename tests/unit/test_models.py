@@ -46,3 +46,13 @@ def test_product_rejects_negative_and_out_of_range_values() -> None:
 
     with pytest.raises(PydanticValidationError):
         NFeProduct(aliquota_icms=Decimal("101.00"))
+
+
+def test_validate_assignment_prevents_post_creation_corruption() -> None:
+    addr = NFeAddress(UF="SP")
+    with pytest.raises(PydanticValidationError):
+        addr.UF = "XX"
+
+    party = NFeParty(CNPJ="11222333000181")
+    with pytest.raises(PydanticValidationError):
+        party.CNPJ = "11222333000199"

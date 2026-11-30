@@ -22,6 +22,7 @@ Desenvolvedores de ERPs, sistemas contábeis, e-commerces e integrações fiscai
 O FiscalFixtures BR resolve isso oferecendo:
 
 - **Biblioteca de Fixtures XML Fictícias:** XMLs NF-e 4.00 válidos e intencionalmente inválidos prontos para uso.
+- **Suporte a CNPJ Numérico e Alfanumérico:** Valida e gera tanto CNPJs numéricos tradicionais quanto o novo formato alfanumérico de julho/2026 (`[A-Z0-9]{12}[0-9]{2}`, módulo 11 ASCII-48 da Receita Federal, ex.: `00.000.000/E08G-12`).
 - **Gerador Determinístico de NF-e:** Gere XMLs NF-e 4.00 customizáveis com suporte a `seed` para testes reprodutíveis.
 - **Validador XML Seguro em Múltiplas Etapas:** Distingue entre boa formação XML, validação estrutural de NF-e e validação XSD local opcional com proteção contra XXE/DTD.
 - **Cenários de Teste Reutilizáveis:** Cenários padronizados (`valid_xml`, `malformed_xml`, `missing_required_field`, `invalid_numeric_value`, `missing_namespace`, `xxe_payload`, etc.).

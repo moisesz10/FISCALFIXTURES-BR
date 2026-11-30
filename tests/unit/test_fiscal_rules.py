@@ -206,3 +206,36 @@ def test_rejects_missing_ide_required_fields_invalid_dhemi_and_invalid_uf() -> N
     res_uf = validate_xml(xml.replace("<UF>SP</UF>", "<UF>XX</UF>"))
     assert res_uf.is_valid is False
     assert res_uf.validation_stage == "structural"
+
+
+def test_rejects_missing_det_empty_det_and_item_math_mismatch() -> None:
+    xml = load_fixture("nfe/basic")
+
+    # Empty <det nItem="1"></det>
+    start = xml.index('<det nItem="1">')
+    end = xml.index("</det>") + len("</det>")
+    empty_det_xml = xml[:start] + '<det nItem="1"></det>' + xml[end:]
+    res_empty_det = validate_xml(empty_det_xml)
+    assert res_empty_det.is_valid is False
+    assert res_empty_det.validation_stage == "structural"
+
+    # Zero <det> elements
+    no_det_xml = xml[:start] + xml[end:]
+    res_no_det = validate_xml(no_det_xml)
+    assert res_no_det.is_valid is False
+    assert res_no_det.validation_stage == "structural"
+    assert any("<det>" in err for err in res_no_det.errors)
+
+    # Item qCom*vUnCom != vProd (1 * 100 != 150)
+    bad_item_math = xml.replace("<vUnCom>100.0000</vUnCom>", "<vUnCom>150.0000</vUnCom>")
+    res_math = validate_xml(bad_item_math)
+    assert res_math.is_valid is False
+    assert res_math.validation_stage == "business_rules"
+    assert any("qCom*vUnCom" in err for err in res_math.errors)
+
+    # Access key <nNF> mismatch
+    bad_nnf_match = xml.replace("<nNF>1</nNF>", "<nNF>9</nNF>")
+    res_nnf = validate_xml(bad_nnf_match)
+    assert res_nnf.is_valid is False
+    assert res_nnf.validation_stage == "business_rules"
+    assert any("Access key <nNF> mismatch" in err for err in res_nnf.errors)
