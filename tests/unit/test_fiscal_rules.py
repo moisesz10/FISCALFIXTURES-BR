@@ -179,3 +179,30 @@ def test_rejects_invalid_tpamb_missing_xnome_and_bad_nitem() -> None:
     res_nitem = validate_xml(xml.replace('nItem="1"', 'nItem="0"'))
     assert res_nitem.is_valid is False
     assert res_nitem.validation_stage == "structural"
+
+
+def test_rejects_missing_ide_required_fields_invalid_dhemi_and_invalid_uf() -> None:
+    xml = load_fixture("nfe/basic")
+
+    for tag_line in (
+        "<mod>55</mod>",
+        "<serie>1</serie>",
+        "<tpAmb>2</tpAmb>",
+        "<tpNF>1</tpNF>",
+        "<idDest>1</idDest>",
+        "<finNFe>1</finNFe>",
+        "<dhEmi>2026-11-30T10:00:00-03:00</dhEmi>",
+    ):
+        res = validate_xml(xml.replace(tag_line, ""))
+        assert res.is_valid is False
+        assert res.validation_stage == "structural"
+
+    res_dhemi = validate_xml(
+        xml.replace("<dhEmi>2026-11-30T10:00:00-03:00</dhEmi>", "<dhEmi>not-a-date</dhEmi>")
+    )
+    assert res_dhemi.is_valid is False
+    assert res_dhemi.validation_stage == "structural"
+
+    res_uf = validate_xml(xml.replace("<UF>SP</UF>", "<UF>XX</UF>"))
+    assert res_uf.is_valid is False
+    assert res_uf.validation_stage == "structural"

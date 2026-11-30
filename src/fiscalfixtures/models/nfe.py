@@ -1,10 +1,14 @@
 """Domain models for NF-e fixtures, generation, and validation."""
 
+from __future__ import annotations
+
 from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from fiscalfixtures.fiscal_rules import BRAZILIAN_UFS, is_valid_cnpj, is_valid_cpf
 
 
 class FixtureMetadata(BaseModel):
@@ -61,6 +65,14 @@ class NFeAddress(BaseModel):
     cPais: str = Field(default="1058", pattern=r"^\d{4}$")
     xPais: str = Field(default="BRASIL", min_length=2, max_length=60)
 
+    @field_validator("UF")
+    @classmethod
+    def _validate_uf(cls, value: str) -> str:
+        uf = value.strip().upper()
+        if uf not in BRAZILIAN_UFS and uf != "EX":
+            raise ValueError(f"Invalid Brazilian UF '{value}'.")
+        return uf
+
 
 class NFeParty(BaseModel):
     """Fictional issuer or recipient party for NF-e generation."""
@@ -85,6 +97,16 @@ class NFeParty(BaseModel):
             return None
         return value.strip()
 
+    @model_validator(mode="after")
+    def _validate_document_id(self) -> NFeParty:
+        if self.CNPJ is None and self.CPF is None:
+            raise ValueError("Either CNPJ or CPF must be provided.")
+        if self.CNPJ is not None and not is_valid_cnpj(self.CNPJ):
+            raise ValueError(f"Invalid CNPJ check digits: '{self.CNPJ}'.")
+        if self.CPF is not None and not is_valid_cpf(self.CPF):
+            raise ValueError(f"Invalid CPF check digits: '{self.CPF}'.")
+        return self
+
 
 class NFeProduct(BaseModel):
     """Product item for NF-e generation."""
@@ -104,9 +126,26 @@ class NFeProduct(BaseModel):
     cst_icms: str = Field(default="00", pattern=r"^\d{2,3}$")
     aliquota_icms: Decimal = Field(default=Decimal("18.00"), ge=Decimal("0"), le=Decimal("100"))
     aliquota_ipi: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("100"))
-    difal_uf_dest_aliquota: Decimal = Field(
-        default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("100")
+    difal_uf_dest_aliquota: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("100"))
+    difal_fcp_aliquota: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("100"))
+
+    @field_validator(
+        "qCom",
+        "vUnCom",
+        "vDesc",
+        "vFrete",
+        "vSeg",
+        "vOutro",
+        "aliquota_icms",
+        "aliquota_ipi",
+        "difal_uf_dest_aliquota",
+        "difal_fcp_aliquota",
     )
+    @classmethod
+    def _ensure_finite_decimal(cls, value: Decimal | None) -> Decimal | None:
+        if value is not None and not value.is_finite():
+            raise ValueError("Decimal value must be finite (NaN/Infinity are not allowed).")
+        return value
 
     @property
     def vProd(self) -> Decimal:
@@ -120,6 +159,13 @@ class NFePayment(BaseModel):
     indPag: Literal["0", "1"] = Field(default="0", description="0=À vista, 1=A prazo.")
     tPag: str = Field(default="01", pattern=r"^\d{2}$", description="Payment method code.")
     vPag: Decimal | None = Field(default=None, ge=Decimal("0"))
+
+    @field_validator("vPag")
+    @classmethod
+    def _ensure_finite_vpag(cls, value: Decimal | None) -> Decimal | None:
+        if value is not None and not value.is_finite():
+            raise ValueError("vPag must be finite.")
+        return value
 
 
 class NFeConfig(BaseModel):

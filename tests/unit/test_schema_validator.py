@@ -147,3 +147,42 @@ def test_xsd_import_restriction_allows_local_and_blocks_external_or_traversal(
     )
     with pytest.raises(ValidationError, match="escapes"):
         SchemaValidator(trav_xsd)
+
+
+def test_xsd_blocks_symlinks_cycles_and_limits(tmp_path: Path, minimal_nfe_xsd: Path) -> None:
+    schemas = tmp_path / "xsd_sec"
+    schemas.mkdir()
+
+    # Symlink rejection
+    link_xsd = schemas / "link.xsd"
+    link_xsd.symlink_to(minimal_nfe_xsd)
+    with pytest.raises(ValidationError, match="Symlink"):
+        SchemaValidator(link_xsd)
+
+    # Cyclic include rejection
+    a_xsd = schemas / "a.xsd"
+    b_xsd = schemas / "b.xsd"
+    a_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:include schemaLocation="b.xsd"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    b_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:include schemaLocation="a.xsd"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="Cyclic XSD"):
+        SchemaValidator(a_xsd)
+
+    # Max XSD bytes limit
+    with pytest.raises(ValidationError, match="exceeds max size"):
+        SchemaValidator(minimal_nfe_xsd, max_bytes=32)
+
+    # Max depth limit
+    with pytest.raises(ValidationError, match="depth exceeds"):
+        SchemaValidator(a_xsd, max_depth=1)

@@ -14,6 +14,9 @@ from fiscalfixtures.exceptions import ValidationError
 
 _FORBIDDEN_XSD_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _SAFE_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+DEFAULT_MAX_XSD_BYTES = 5 * 1024 * 1024
+DEFAULT_MAX_XSD_IMPORTS = 64
+DEFAULT_MAX_XSD_DEPTH = 16
 
 
 def create_secure_xml_parser() -> etree.XMLParser:
@@ -86,17 +89,37 @@ def resolve_local_schema_path(
     )
 
 
-def _validate_local_xsd_graph(entry_xsd: Path, allowed_root: Path) -> None:
-    """Recursively verify XSD imports/includes stay inside ``allowed_root`` and have no DTDs."""
+def _validate_local_xsd_graph(
+    entry_xsd: Path,
+    allowed_root: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_XSD_BYTES,
+    max_imports: int = DEFAULT_MAX_XSD_IMPORTS,
+    max_depth: int = DEFAULT_MAX_XSD_DEPTH,
+) -> None:
+    """Recursively verify XSD imports/includes stay inside ``allowed_root``."""
     visited: set[Path] = set()
-    stack: list[Path] = [entry_xsd.resolve()]
+    stack: list[tuple[Path, int, frozenset[Path]]] = [(entry_xsd, 1, frozenset())]
     parser = create_secure_xml_parser()
 
     while stack:
-        current = stack.pop()
+        current_raw, depth, ancestors = stack.pop()
+        if depth > max_depth:
+            raise ValidationError(f"XSD import depth exceeds maximum allowed limit ({max_depth}).")
+        if current_raw.is_symlink():
+            raise ValidationError(
+                f"Symlink XSD file is not permitted for security: '{current_raw}'."
+            )
+        current = current_raw.resolve()
+        if current in ancestors:
+            raise ValidationError(f"Cyclic XSD import/include detected involving '{current}'.")
         if current in visited:
             continue
         visited.add(current)
+        if len(visited) > max_imports:
+            raise ValidationError(
+                f"XSD import count exceeds maximum allowed limit ({max_imports})."
+            )
 
         if current != allowed_root and allowed_root not in current.parents:
             raise ValidationError(
@@ -104,6 +127,12 @@ def _validate_local_xsd_graph(entry_xsd: Path, allowed_root: Path) -> None:
             )
         if not current.is_file():
             raise ValidationError(f"Referenced XSD file not found: '{current}'.")
+
+        size = current.stat().st_size
+        if size > max_bytes:
+            raise ValidationError(
+                f"XSD file '{current}' ({size} bytes) exceeds max size ({max_bytes} bytes)."
+            )
 
         raw_bytes = current.read_bytes()
         if _FORBIDDEN_XSD_DECL_RE.search(raw_bytes):
@@ -116,6 +145,7 @@ def _validate_local_xsd_graph(entry_xsd: Path, allowed_root: Path) -> None:
         except etree.XMLSyntaxError as exc:
             raise ValidationError(f"Failed to parse XSD schema '{current}': {exc}") from exc
 
+        next_ancestors = ancestors | {current}
         for elem in doc.iter():
             tag = str(cast(Any, elem).tag)
             local = tag.split("}", 1)[1] if "}" in tag else tag
@@ -129,12 +159,17 @@ def _validate_local_xsd_graph(entry_xsd: Path, allowed_root: Path) -> None:
                     f"Disallowed schemaLocation '{loc}' in '{current}': "
                     "only relative local paths are permitted."
                 )
-            target = (current.parent / loc).resolve()
+            raw_target = current.parent / loc
+            if raw_target.is_symlink():
+                raise ValidationError(
+                    f"Symlink schemaLocation '{loc}' in '{current}' is not permitted."
+                )
+            target = raw_target.resolve()
             if allowed_root not in target.parents:
                 raise ValidationError(
                     f"schemaLocation '{loc}' in '{current}' escapes '{allowed_root}'."
                 )
-            stack.append(target)
+            stack.append((raw_target, depth + 1, next_ancestors))
 
 
 class SchemaValidator:
@@ -145,13 +180,25 @@ class SchemaValidator:
         xsd_path: str | Path,
         *,
         expected_sha256: str | None = None,
+        max_bytes: int = DEFAULT_MAX_XSD_BYTES,
+        max_imports: int = DEFAULT_MAX_XSD_IMPORTS,
+        max_depth: int = DEFAULT_MAX_XSD_DEPTH,
     ) -> None:
         """Load and compile a local XSD schema securely."""
-        path = Path(xsd_path).resolve()
+        raw_path = Path(xsd_path)
+        if raw_path.is_symlink():
+            raise ValidationError(f"Symlink XSD file is not permitted: '{raw_path}'.")
+        path = raw_path.resolve()
         if not path.is_file():
             raise ValidationError(f"XSD schema file not found: '{path}'.")
 
-        _validate_local_xsd_graph(path, path.parent)
+        _validate_local_xsd_graph(
+            raw_path,
+            path.parent,
+            max_bytes=max_bytes,
+            max_imports=max_imports,
+            max_depth=max_depth,
+        )
 
         if expected_sha256 is not None:
             verify_schema_integrity(path, expected_sha256)
