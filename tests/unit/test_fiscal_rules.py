@@ -12,6 +12,7 @@ from fiscalfixtures.validators.fiscal_rules import (
     is_valid_cnpj,
     is_valid_cpf,
     is_valid_nfe_access_key,
+    resolve_interstate_icms_rate,
 )
 
 
@@ -126,3 +127,55 @@ def test_structural_rejects_invalid_mod_ncm_cfop_and_layout_version() -> None:
     res_cfop = validate_xml(xml.replace("<CFOP>5102</CFOP>", "<CFOP>ABC</CFOP>"))
     assert res_cfop.is_valid is False
     assert res_cfop.validation_stage == "structural"
+
+
+@pytest.mark.parametrize(
+    ("orig_uf", "dest_uf", "orig_merc", "expected"),
+    [
+        ("SP", "RJ", "0", Decimal("12.00")),
+        ("SP", "BA", "0", Decimal("7.00")),
+        ("SP", "ES", "0", Decimal("7.00")),
+        ("BA", "SP", "0", Decimal("12.00")),
+        ("SP", "BA", "1", Decimal("4.00")),
+        ("SP", "RJ", "2", Decimal("4.00")),
+    ],
+)
+def test_interstate_icms_rate_rules(
+    orig_uf: str, dest_uf: str, orig_merc: str, expected: Decimal
+) -> None:
+    assert resolve_interstate_icms_rate(orig_uf, dest_uf, orig_merc) == expected
+
+
+@pytest.mark.parametrize("bad_num", ["NaN", "Infinity", "-Infinity", "-10.00"])
+def test_rejects_nan_infinity_and_negative_values(bad_num: str) -> None:
+    xml = load_fixture("nfe/basic")
+    res_prod = validate_xml(
+        xml.replace(
+            "<vProd>100.00</vProd>\n        <cEANTrib>",
+            f"<vProd>{bad_num}</vProd>\n        <cEANTrib>",
+        )
+    )
+    assert res_prod.is_valid is False
+    assert res_prod.validation_stage == "structural"
+
+    res_vnf = validate_xml(xml.replace("<vNF>100.00</vNF>", f"<vNF>{bad_num}</vNF>"))
+    assert res_vnf.is_valid is False
+    assert res_vnf.validation_stage == "structural"
+
+
+def test_rejects_invalid_tpamb_missing_xnome_and_bad_nitem() -> None:
+    xml = load_fixture("nfe/basic")
+
+    res_amb = validate_xml(xml.replace("<tpAmb>2</tpAmb>", "<tpAmb>9</tpAmb>"))
+    assert res_amb.is_valid is False
+    assert res_amb.validation_stage == "structural"
+
+    res_xnome = validate_xml(
+        xml.replace("<xNome>EMPRESA FICTICIA DE TESTE LTDA</xNome>", "<xNome>   </xNome>")
+    )
+    assert res_xnome.is_valid is False
+    assert res_xnome.validation_stage == "structural"
+
+    res_nitem = validate_xml(xml.replace('nItem="1"', 'nItem="0"'))
+    assert res_nitem.is_valid is False
+    assert res_nitem.validation_stage == "structural"

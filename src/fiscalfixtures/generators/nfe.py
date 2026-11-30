@@ -12,8 +12,11 @@ from lxml import etree
 from pydantic import ValidationError as PydanticValidationError
 
 from fiscalfixtures.exceptions import GeneratorError
-from fiscalfixtures.models.nfe import NFeConfig, NFeParty, NFePayment, NFeProduct
-from fiscalfixtures.validators.fiscal_rules import compute_nfe_key_dv
+from fiscalfixtures.models.nfe import NFeAddress, NFeConfig, NFeParty, NFePayment, NFeProduct
+from fiscalfixtures.validators.fiscal_rules import (
+    compute_nfe_key_dv,
+    resolve_interstate_icms_rate,
+)
 
 NFE_NAMESPACE = "http://www.portalfiscal.inf.br/nfe"
 _BRT = timezone(timedelta(hours=-3))
@@ -163,6 +166,23 @@ class NFeGenerator:
         if scenario == "interstate_difal":
             config_kwargs["idDest"] = "2"
             config_kwargs["indFinal"] = "1"
+            if recipient is None:
+                config_kwargs["recipient"] = NFeParty(
+                    CNPJ="99888777000100",
+                    xNome="CLIENTE FICTICIO DE TESTE S.A.",
+                    xFant="CLIENTE TESTE",
+                    IE="110042490115",
+                    indIEDest="1",
+                    ender=NFeAddress(
+                        xLgr="AV TESTE DESTINATARIO",
+                        nro="200",
+                        xBairro="CENTRO",
+                        cMun="3304557",
+                        xMun="RIO DE JANEIRO",
+                        UF="RJ",
+                        CEP="20010000",
+                    ),
+                )
             for item in product_list:
                 if item.CFOP.startswith("5"):
                     item.CFOP = f"6{item.CFOP[1:]}"
@@ -431,9 +451,14 @@ class NFeGenerator:
                 if (
                     config.idDest == "2"
                     and config.indFinal == "1"
+                    and config.issuer.ender.UF != config.recipient.ender.UF
                     and item.difal_uf_dest_aliquota > Decimal("0")
                 ):
-                    p_inter = Decimal("12.00")
+                    p_inter = resolve_interstate_icms_rate(
+                        config.issuer.ender.UF,
+                        config.recipient.ender.UF,
+                        item.orig,
+                    )
                     p_difal = max(Decimal("0.00"), item.difal_uf_dest_aliquota - p_inter)
                     v_difal = (v_bc * p_difal / Decimal("100")).quantize(Decimal("0.01"))
                     icms_uf_dest = _sub(imposto, "ICMSUFDest")

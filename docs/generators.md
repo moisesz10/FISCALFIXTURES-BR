@@ -37,3 +37,9 @@ xml = gen.generate(
     additional_info="OBSERVACAO DE TESTE",
 )
 ```
+
+## Limitations
+
+- `NFeGenerator` produces **simplified test data** (`tpAmb=2`) for software testing.
+- DIFAL (`ICMSUFDest`) applies official interstate ICMS rates (`4%`, `7%`, `12%` per Resoluções SF nº 22/1989 and nº 13/2012) on the simplified item base without FCP or state-specific double-base formulas.
+- IPI uses `CST 50` on `vBC` when `aliquota_ipi > 0`.

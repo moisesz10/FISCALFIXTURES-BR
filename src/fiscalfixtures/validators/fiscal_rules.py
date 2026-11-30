@@ -15,6 +15,28 @@ import re
 from decimal import Decimal
 
 _REPEATED_DIGITS_RE = re.compile(r"^(\d)\1+$")
+_SOUTH_SOUTHEAST_NO_ES = frozenset({"MG", "PR", "RJ", "RS", "SC", "SP"})
+_IMPORTED_ORIGINS = frozenset({"1", "2", "3", "8"})
+
+
+def resolve_interstate_icms_rate(
+    orig_uf: str,
+    dest_uf: str,
+    orig_mercadoria: str = "0",
+) -> Decimal:
+    """Return the official interstate ICMS rate (4%, 7%, or 12%).
+
+    Sources:
+    - Resolução do Senado Federal nº 13/2012 (4% for imported goods: orig 1, 2, 3, 8).
+    - Resolução do Senado Federal nº 22/1989 (7% from S/SE except ES to N/NE/CO/ES; 12% otherwise).
+    """
+    if orig_mercadoria.strip() in _IMPORTED_ORIGINS:
+        return Decimal("4.00")
+    src = orig_uf.strip().upper()
+    dst = dest_uf.strip().upper()
+    if src in _SOUTH_SOUTHEAST_NO_ES and dst not in _SOUTH_SOUTHEAST_NO_ES:
+        return Decimal("7.00")
+    return Decimal("12.00")
 
 
 def is_valid_cnpj(cnpj: str) -> bool:
