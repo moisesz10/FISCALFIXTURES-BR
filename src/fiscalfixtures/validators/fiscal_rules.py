@@ -2,6 +2,7 @@
 
 from fiscalfixtures.fiscal_rules import (
     BRAZILIAN_UFS,
+    UF_TO_CUF,
     calculate_expected_vnf,
     compute_nfe_key_dv,
     is_valid_cnpj,
@@ -13,6 +14,7 @@ from fiscalfixtures.fiscal_rules import (
 
 __all__ = [
     "BRAZILIAN_UFS",
+    "UF_TO_CUF",
     "calculate_expected_vnf",
     "compute_nfe_key_dv",
     "is_valid_cnpj",

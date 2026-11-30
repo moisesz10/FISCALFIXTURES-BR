@@ -75,9 +75,9 @@ print(meta.document_type, meta.layout_version)
 from fiscalfixtures.validators import validate_xml
 
 result = validate_xml("examples/nfe/basic.xml")
-print(result.is_valid)          # True
+print(result.is_valid)  # True
 print(result.validation_stage)  # "completed"
-print(result.errors)            # []
+print(result.errors)  # []
 ```
 
 ### 3. Generate a Fictional NF-e XML

@@ -31,7 +31,9 @@ from fiscalfixtures.models import NFeParty, NFeProduct
 gen = NFeGenerator(seed=7)
 xml = gen.generate(
     issuer=NFeParty(CNPJ="22333444000155", xNome="EMISSOR FICTICIO LTDA"),
-    products=[NFeProduct(cProd="P1", xProd="ITEM TESTE", qCom=Decimal("2"), vUnCom=Decimal("50.00"))],
+    products=[
+        NFeProduct(cProd="P1", xProd="ITEM TESTE", qCom=Decimal("2"), vUnCom=Decimal("50.00"))
+    ],
     freight="15.00",
     discount="5.00",
     additional_info="OBSERVACAO DE TESTE",
