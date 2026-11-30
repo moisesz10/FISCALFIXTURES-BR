@@ -352,6 +352,19 @@ def _validate_tree(
         if ind_final_text is not None and ind_final_text.strip() not in {"0", "1"}:
             errors.append(f"Invalid <indFinal> '{ind_final_text.strip()}'. Expected '0' or '1'.")
 
+        for req_tag, pattern, desc in (
+            ("cUF", r"\d{2}", "2-digit IBGE UF code"),
+            ("tpEmis", r"[1-9]", "1-digit emission type (1..9)"),
+            ("cNF", r"\d{8}", "8-digit numeric code"),
+            ("cDV", r"\d", "1-digit check digit"),
+        ):
+            req_node = _find_child(ide_node, req_tag, namespace)
+            req_text = _elem_text(req_node) if req_node is not None else None
+            if req_node is None or not (req_text and req_text.strip()):
+                errors.append(f"Missing required <{req_tag}> inside <ide>.")
+            elif not re.fullmatch(pattern, req_text.strip()):
+                errors.append(f"Invalid <{req_tag}> '{req_text.strip()}'. Expected {desc}.")
+
     for party_tag, addr_tag in (("emit", "enderEmit"), ("dest", "enderDest")):
         party_node = _find_child(inf_nfe, party_tag, namespace)
         if party_node is None:

@@ -87,6 +87,7 @@ UF_TO_CUF: dict[str, str] = {
 }
 _SOUTH_SOUTHEAST_NO_ES = frozenset({"MG", "PR", "RJ", "RS", "SC", "SP"})
 _IMPORTED_ORIGINS = frozenset({"1", "2", "3", "8"})
+_VALID_MERCADORIA_ORIGINS = frozenset({"0", "1", "2", "3", "4", "5", "6", "7", "8"})
 
 
 def resolve_interstate_icms_rate(
@@ -96,14 +97,37 @@ def resolve_interstate_icms_rate(
 ) -> Decimal:
     """Return the official interstate ICMS rate (4%, 7%, or 12%).
 
-    Sources:
+    Sources (verified 2026-11-30):
     - Resolução do Senado Federal nº 13/2012 (4% for imported goods: orig 1, 2, 3, 8).
     - Resolução do Senado Federal nº 22/1989 (7% from S/SE except ES to N/NE/CO/ES; 12% otherwise).
+    - Tabela A — Origem da Mercadoria (Convênio s/nº 1970 / Ajuste SINIEF 20/2012): codes 0..8.
+
+    Raises ValueError for invalid UFs, internal operations (orig_uf == dest_uf),
+    or invalid merchandise origin codes.
     """
-    if orig_mercadoria.strip() in _IMPORTED_ORIGINS:
-        return Decimal("4.00")
+    if not isinstance(orig_uf, str) or not isinstance(dest_uf, str):
+        raise ValueError("orig_uf and dest_uf must be strings.")
+    if not isinstance(orig_mercadoria, str):
+        raise ValueError("orig_mercadoria must be a string.")
+
     src = orig_uf.strip().upper()
     dst = dest_uf.strip().upper()
+    orig_code = orig_mercadoria.strip()
+
+    if src not in BRAZILIAN_UFS:
+        raise ValueError(f"Invalid origin Brazilian UF: '{orig_uf}'.")
+    if dst not in BRAZILIAN_UFS:
+        raise ValueError(f"Invalid destination Brazilian UF: '{dest_uf}'.")
+    if src == dst:
+        raise ValueError(
+            "Interstate ICMS rate does not apply to internal operations "
+            f"(orig_uf == dest_uf == '{src}')."
+        )
+    if orig_code not in _VALID_MERCADORIA_ORIGINS:
+        raise ValueError(f"Invalid merchandise origin code '{orig_mercadoria}'. Expected '0'..'8'.")
+
+    if orig_code in _IMPORTED_ORIGINS:
+        return Decimal("4.00")
     if src in _SOUTH_SOUTHEAST_NO_ES and dst not in _SOUTH_SOUTHEAST_NO_ES:
         return Decimal("7.00")
     return Decimal("12.00")
