@@ -12,11 +12,12 @@ from lxml import etree
 from pydantic import ValidationError as PydanticValidationError
 
 from fiscalfixtures.exceptions import GeneratorError
-from fiscalfixtures.models.nfe import NFeAddress, NFeConfig, NFeParty, NFePayment, NFeProduct
-from fiscalfixtures.validators.fiscal_rules import (
+from fiscalfixtures.fiscal_rules import (
+    UF_TO_CUF,
     compute_nfe_key_dv,
     resolve_interstate_icms_rate,
 )
+from fiscalfixtures.models.nfe import NFeAddress, NFeConfig, NFeParty, NFePayment, NFeProduct
 
 NFE_NAMESPACE = "http://www.portalfiscal.inf.br/nfe"
 _BRT = timezone(timedelta(hours=-3))
@@ -138,9 +139,12 @@ class NFeGenerator:
         if nat_op is not None:
             config_kwargs["natOp"] = nat_op
         if issuer is not None:
-            config_kwargs["issuer"] = (
+            resolved_issuer = (
                 issuer if isinstance(issuer, NFeParty) else NFeParty.model_validate(issuer)
             )
+            config_kwargs["issuer"] = resolved_issuer
+            if resolved_issuer.ender.UF in UF_TO_CUF:
+                config_kwargs["cUF"] = UF_TO_CUF[resolved_issuer.ender.UF]
         if recipient is not None:
             config_kwargs["recipient"] = (
                 recipient if isinstance(recipient, NFeParty) else NFeParty.model_validate(recipient)

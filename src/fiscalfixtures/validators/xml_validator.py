@@ -11,14 +11,15 @@ from typing import Any, cast
 from lxml import etree
 
 from fiscalfixtures.exceptions import ValidationError
-from fiscalfixtures.models.nfe import ValidationResult
-from fiscalfixtures.validators.fiscal_rules import (
+from fiscalfixtures.fiscal_rules import (
     BRAZILIAN_UFS,
+    UF_TO_CUF,
     calculate_expected_vnf,
     is_valid_cnpj,
     is_valid_cpf,
     is_valid_nfe_access_key,
 )
+from fiscalfixtures.models.nfe import ValidationResult
 from fiscalfixtures.validators.schema_validator import (
     SchemaValidator,
     create_secure_xml_parser,
@@ -253,6 +254,7 @@ def _validate_tree(
             f"Invalid or missing NF-e namespace: got '{namespace}', expected '{NFE_NAMESPACE}'."
         )
 
+    prot_chnfe: str | None = None
     if root_name == "nfeProc":
         found_nfe = _find_child(root, "NFe", namespace)
         if found_nfe is None:
@@ -264,6 +266,13 @@ def _validate_tree(
                 validation_stage="structural",
             )
         nfe_node = found_nfe
+        prot_nfe = _find_child(root, "protNFe", namespace)
+        if prot_nfe is not None:
+            inf_prot = _find_child(prot_nfe, "infProt", namespace)
+            if inf_prot is not None:
+                chnfe_node = _find_child(inf_prot, "chNFe", namespace)
+                if chnfe_node is not None and _elem_text(chnfe_node):
+                    prot_chnfe = (_elem_text(chnfe_node) or "").strip()
     else:
         nfe_node = root
 
@@ -478,6 +487,7 @@ def _validate_tree(
         sum_v_prod=sum_v_prod,
         icms_tot_values=icms_tot_values,
         item_amounts=item_amounts,
+        prot_chnfe=prot_chnfe,
     )
     if business_errors:
         return ValidationResult(
@@ -524,6 +534,7 @@ def _validate_business_rules(
     sum_v_prod: Decimal,
     icms_tot_values: dict[str, Decimal],
     item_amounts: list[tuple[int, Decimal, Decimal, Decimal]],
+    prot_chnfe: str | None = None,
 ) -> list[str]:
     """Validate documented NF-e 4.00 business rules (MOC NF-e 4.00 / Receita Federal)."""
     errors: list[str] = []
@@ -535,11 +546,17 @@ def _validate_business_rules(
             f"Invalid <infNFe> Id '{inf_id}': expected 'NFe' + 44-char key with valid mod-11 cDV."
         )
     else:
+        if prot_chnfe is not None and prot_chnfe.upper() != chave.upper():
+            errors.append(
+                f"<protNFe>/<infProt>/<chNFe> ({prot_chnfe}) diverges from <infNFe> Id ({chave})."
+            )
         ide_node = _find_child(inf_nfe, "ide", namespace)
         if ide_node is not None:
             for tag, expected_slice in (
                 ("cUF", chave[0:2]),
                 ("mod", chave[20:22]),
+                ("tpEmis", chave[34:35]),
+                ("cNF", chave[35:43]),
                 ("cDV", chave[43:44]),
             ):
                 node = _find_child(ide_node, tag, namespace)
@@ -559,6 +576,43 @@ def _validate_business_rules(
                     errors.append(
                         f"Access key <{tag}> mismatch: key has {key_int_slice}, "
                         f"XML has {int(val_txt)}."
+                    )
+            dhemi_node = _find_child(ide_node, "dhEmi", namespace)
+            dhemi_txt = (_elem_text(dhemi_node) or "").strip() if dhemi_node is not None else ""
+            if dhemi_txt:
+                try:
+                    expected_aamm = datetime.fromisoformat(dhemi_txt).strftime("%y%m")
+                    if chave[2:6] != expected_aamm:
+                        errors.append(
+                            f"Access key <AAMM> mismatch: key has '{chave[2:6]}', "
+                            f"dhEmi has '{expected_aamm}'."
+                        )
+                except ValueError:
+                    pass
+
+        emit_node = _find_child(inf_nfe, "emit", namespace)
+        if emit_node is not None:
+            emit_cnpj_node = _find_child(emit_node, "CNPJ", namespace)
+            emit_cpf_node = _find_child(emit_node, "CPF", namespace)
+            emit_doc = ""
+            if emit_cnpj_node is not None:
+                emit_doc = (_elem_text(emit_cnpj_node) or "").strip().upper()
+            elif emit_cpf_node is not None:
+                emit_doc = (_elem_text(emit_cpf_node) or "").strip().zfill(14)
+            if emit_doc and chave[6:20].upper() != emit_doc:
+                errors.append(
+                    f"Access key issuer document mismatch: key has '{chave[6:20]}', "
+                    f"<emit> has '{emit_doc}'."
+                )
+            ender_emit = _find_child(emit_node, "enderEmit", namespace)
+            if ender_emit is not None:
+                uf_node = _find_child(ender_emit, "UF", namespace)
+                uf_txt = (_elem_text(uf_node) or "").strip().upper() if uf_node is not None else ""
+                expected_cuf = UF_TO_CUF.get(uf_txt)
+                if expected_cuf is not None and chave[0:2] != expected_cuf:
+                    errors.append(
+                        f"Access key <cUF> ({chave[0:2]}) diverges from <emit>/<enderEmit>/<UF> "
+                        f"'{uf_txt}' (expected {expected_cuf})."
                     )
 
     ide_for_fin = _find_child(inf_nfe, "ide", namespace)
