@@ -122,3 +122,33 @@ def test_nfe_proc_prot_nfe_chnfe_consistency() -> None:
     assert res.is_valid is False
     assert res.validation_stage == "business_rules"
     assert any("protNFe" in err for err in res.errors)
+
+
+def test_missing_or_empty_access_key_fields_are_rejected() -> None:
+    base_xml = load_fixture("nfe/basic")
+    required_snippets = [
+        ("<cUF>35</cUF>", "<cUF></cUF>", "cUF"),
+        ("<dhEmi>2026-11-30T10:00:00-03:00</dhEmi>", "<dhEmi></dhEmi>", "dhEmi"),
+        ("<CNPJ>11222333000181</CNPJ>", "<CNPJ></CNPJ>", "emit"),
+        ("<mod>55</mod>", "<mod></mod>", "mod"),
+        ("<serie>1</serie>", "<serie></serie>", "serie"),
+        ("<nNF>1</nNF>", "<nNF></nNF>", "nNF"),
+        ("<tpEmis>1</tpEmis>", "<tpEmis></tpEmis>", "tpEmis"),
+        ("<cNF>00000001</cNF>", "<cNF></cNF>", "cNF"),
+        ("<cDV>4</cDV>", "<cDV></cDV>", "cDV"),
+    ]
+
+    for original, empty_ver, field_name in required_snippets:
+        # Missing tag
+        res_missing = validate_xml(base_xml.replace(original, "", 1))
+        assert res_missing.is_valid is False
+        assert any(field_name in err for err in res_missing.errors), (
+            f"Missing <{field_name}> not reported in {res_missing.errors}"
+        )
+
+        # Empty tag
+        res_empty = validate_xml(base_xml.replace(original, empty_ver, 1))
+        assert res_empty.is_valid is False
+        assert any(field_name in err for err in res_empty.errors), (
+            f"Empty <{field_name}> not reported in {res_empty.errors}"
+        )

@@ -146,6 +146,34 @@ def test_interstate_icms_rate_rules(
     assert resolve_interstate_icms_rate(orig_uf, dest_uf, orig_merc) == expected
 
 
+@pytest.mark.parametrize(
+    ("orig_uf", "dest_uf", "orig_merc"),
+    [
+        ("SP", "SP", "0"),
+        ("RJ", "RJ", "1"),
+        ("XX", "RJ", "0"),
+        ("SP", "YY", "0"),
+        ("", "RJ", "0"),
+        ("SP", "", "0"),
+        ("SP", "RJ", "9"),
+        ("SP", "RJ", "99"),
+        ("SP", "RJ", ""),
+    ],
+)
+def test_interstate_icms_rate_rejects_invalid_and_internal_inputs(
+    orig_uf: str, dest_uf: str, orig_merc: str
+) -> None:
+    with pytest.raises(ValueError):
+        resolve_interstate_icms_rate(orig_uf, dest_uf, orig_merc)
+
+
+def test_interstate_icms_rate_rejects_non_string_types() -> None:
+    with pytest.raises(ValueError):
+        resolve_interstate_icms_rate(None, "RJ")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        resolve_interstate_icms_rate("SP", "RJ", None)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize("bad_num", ["NaN", "Infinity", "-Infinity", "-10.00"])
 def test_rejects_nan_infinity_and_negative_values(bad_num: str) -> None:
     xml = load_fixture("nfe/basic")
