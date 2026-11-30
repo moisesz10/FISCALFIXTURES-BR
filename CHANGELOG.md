@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Curated fictional NF-e 4.00 XML fixtures (`nfe/basic`, `nfe/multiple-products`, `nfe/freight-and-discount`, `nfe/additional-info`, `nfe/simples-nacional`, and invalid edge-case fixtures).
 - Secure fixture loader (`load_fixture`, `get_fixture_metadata`, `list_fixtures`) with path-traversal protection.
 - Deterministic NF-e 4.00 XML generator (`NFeGenerator`) supporting multiple scenarios and custom issuer/recipient/products.
-- Multi-stage secure XML validator (`validate_xml`, `SchemaValidator`) with XXE/DTD protection and optional local XSD validation.
+- Multi-stage secure XML validator (`validate_xml`, `SchemaValidator`) with XXE/DTD protection, optional local versioned XSD validation (`SchemaValidator.from_version`), and SHA-256 schema integrity verification (`verify_schema_integrity`).
+- Modular `DocumentType` enum and `DocumentGenerator` protocol for future document types (`NFC-e`, `CT-e`, `MDF-e`).
 - Reusable testing scenarios catalog (`list_scenarios`, `get_scenario`, `get_scenario_payload`).
 - Typer CLI (`fiscalfixtures`) with `list`, `info`, `generate`, `validate`, `scenarios`, and `version` commands.
 - Unit and integration test suite with pytest and coverage reporting.

@@ -16,10 +16,18 @@ Official NF-e / NFC-e / CT-e XSD schemas are published by the Brazilian tax auth
 Once you download and verify an official XSD package (for example `nfe_v4.00.xsd` and its included sub-schemas) into a local directory, you can pass the main `.xsd` file to `validate_xml` or the CLI:
 
 ```python
-from fiscalfixtures.validators import validate_xml
+from fiscalfixtures.validators import SchemaValidator, validate_xml
 
-result = validate_xml("sample.xml", xsd_path="schemas/nfe_v4.00.xsd")
+# Direct XSD path with optional SHA-256 integrity verification
+result = validate_xml(
+    "sample.xml",
+    xsd_path="schemas/nfe/v4.00/nfe_v4.00.xsd",
+    expected_xsd_sha256="<64-char-hex-sha256>",
+)
 print(result.is_valid, result.validation_stage, result.errors)
+
+# Or resolve versioned local schemas (schemas/nfe/v4.00/nfe_v4.00.xsd)
+validator = SchemaValidator.from_version("nfe", "4.00", schemas_dir="schemas")
 ```
 
 Or via CLI:

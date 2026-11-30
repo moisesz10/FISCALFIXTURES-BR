@@ -68,6 +68,7 @@ def validate_xml_string(
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     xsd_path: str | Path | None = None,
+    expected_xsd_sha256: str | None = None,
 ) -> ValidationResult:
     """Validate an XML string or bytes payload across well-formedness, structural, and XSD."""
     if isinstance(xml_content, str):
@@ -111,7 +112,7 @@ def validate_xml_string(
             validation_stage="well_formedness",
         )
 
-    return _validate_tree(root, xsd_path=xsd_path)
+    return _validate_tree(root, xsd_path=xsd_path, expected_xsd_sha256=expected_xsd_sha256)
 
 
 def validate_xml_file(
@@ -119,6 +120,7 @@ def validate_xml_file(
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     xsd_path: str | Path | None = None,
+    expected_xsd_sha256: str | None = None,
 ) -> ValidationResult:
     """Read and validate an XML file from disk with size and security checks."""
     path = Path(file_path)
@@ -139,7 +141,12 @@ def validate_xml_file(
             validation_stage="well_formedness",
         )
 
-    return validate_xml_string(path.read_bytes(), max_bytes=max_bytes, xsd_path=xsd_path)
+    return validate_xml_string(
+        path.read_bytes(),
+        max_bytes=max_bytes,
+        xsd_path=xsd_path,
+        expected_xsd_sha256=expected_xsd_sha256,
+    )
 
 
 def validate_xml(
@@ -147,6 +154,7 @@ def validate_xml(
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
     xsd_path: str | Path | None = None,
+    expected_xsd_sha256: str | None = None,
 ) -> ValidationResult:
     """Validate an XML file path or raw XML string.
 
@@ -154,16 +162,32 @@ def validate_xml(
     it is treated as a file path. Otherwise it is validated as raw XML content.
     """
     if isinstance(source, Path):
-        return validate_xml_file(source, max_bytes=max_bytes, xsd_path=xsd_path)
+        return validate_xml_file(
+            source,
+            max_bytes=max_bytes,
+            xsd_path=xsd_path,
+            expected_xsd_sha256=expected_xsd_sha256,
+        )
     if isinstance(source, str) and source.lstrip().startswith("<"):
-        return validate_xml_string(source, max_bytes=max_bytes, xsd_path=xsd_path)
-    return validate_xml_file(source, max_bytes=max_bytes, xsd_path=xsd_path)
+        return validate_xml_string(
+            source,
+            max_bytes=max_bytes,
+            xsd_path=xsd_path,
+            expected_xsd_sha256=expected_xsd_sha256,
+        )
+    return validate_xml_file(
+        source,
+        max_bytes=max_bytes,
+        xsd_path=xsd_path,
+        expected_xsd_sha256=expected_xsd_sha256,
+    )
 
 
 def _validate_tree(
     root: etree._Element,
     *,
     xsd_path: str | Path | None = None,
+    expected_xsd_sha256: str | None = None,
 ) -> ValidationResult:
     """Run structural, basic business-rule, and optional XSD validation on a parsed XML tree."""
     errors: list[str] = []
@@ -280,7 +304,7 @@ def _validate_tree(
         )
 
     if xsd_path is not None:
-        schema_validator = SchemaValidator(xsd_path)
+        schema_validator = SchemaValidator(xsd_path, expected_sha256=expected_xsd_sha256)
         xsd_errors = schema_validator.validate(root)
         if xsd_errors:
             return ValidationResult(

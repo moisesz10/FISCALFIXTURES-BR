@@ -61,11 +61,11 @@ docs = [
 fiscalfixtures = "fiscalfixtures.cli.main:app"
 
 [project.urls]
-Homepage = "https://github.com/fiscalfixtures-br/fiscalfixtures-br"
-Documentation = "https://github.com/fiscalfixtures-br/fiscalfixtures-br/tree/main/docs"
-Repository = "https://github.com/fiscalfixtures-br/fiscalfixtures-br"
-Issues = "https://github.com/fiscalfixtures-br/fiscalfixtures-br/issues"
-Changelog = "https://github.com/fiscalfixtures-br/fiscalfixtures-br/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/moisesz10/FISCALFIXTURES-BR"
+Documentation = "https://github.com/moisesz10/FISCALFIXTURES-BR/tree/main/docs"
+Repository = "https://github.com/moisesz10/FISCALFIXTURES-BR"
+Issues = "https://github.com/moisesz10/FISCALFIXTURES-BR/issues"
+Changelog = "https://github.com/moisesz10/FISCALFIXTURES-BR/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fiscalfixtures"]

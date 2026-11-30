@@ -90,3 +90,31 @@ def test_validate_with_missing_xsd_raises(tmp_path: Path) -> None:
     xml = load_fixture("nfe/basic")
     with pytest.raises(ValidationError, match="XSD schema file not found"):
         validate_xml(xml, xsd_path=tmp_path / "nonexistent.xsd")
+
+
+def test_validate_nfe_proc_wrapper_and_tpamb_warning() -> None:
+    basic = load_fixture("nfe/basic")
+    nfe_body = basic.split("-->", 1)[1].strip()
+    nfe_proc = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">'
+        f"{nfe_body.replace('<tpAmb>2</tpAmb>', '<tpAmb>1</tpAmb>')}"
+        "</nfeProc>"
+    )
+    result = validate_xml(nfe_proc)
+    assert result.is_valid is True
+    assert any("tpAmb=1" in w for w in result.warnings)
+
+
+def test_validate_structural_edge_cases() -> None:
+    missing_inf = '<NFe xmlns="http://www.portalfiscal.inf.br/nfe"></NFe>'
+    res1 = validate_xml(missing_inf)
+    assert res1.is_valid is False
+    assert any("<infNFe>" in err for err in res1.errors)
+
+    missing_versao = (
+        '<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe1"></infNFe></NFe>'
+    )
+    res2 = validate_xml(missing_versao)
+    assert res2.is_valid is False
+    assert any("versao" in err for err in res2.errors)
