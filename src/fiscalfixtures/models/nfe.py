@@ -19,6 +19,10 @@ class FixtureMetadata(BaseModel):
     expected_valid: bool = Field(..., description="Whether the fixture is expected to be valid.")
     documentation: str = Field(..., description="Detailed explanation of what the fixture tests.")
     filename: str = Field(..., description="Relative XML filename inside the fixture data store.")
+    technical_source: str | None = Field(
+        default=None,
+        description="Official SEFAZ/MOC technical reference for the scenario or rule.",
+    )
 
 
 class ValidationResult(BaseModel):
@@ -94,14 +98,28 @@ class NFeProduct(BaseModel):
     vUnCom: Decimal = Field(default=Decimal("100.00"), gt=Decimal("0"))
     vDesc: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
     vFrete: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    vSeg: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    vOutro: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
     orig: str = Field(default="0", pattern=r"^\d$")
     cst_icms: str = Field(default="00", pattern=r"^\d{2,3}$")
     aliquota_icms: Decimal = Field(default=Decimal("18.00"), ge=Decimal("0"), le=Decimal("100"))
+    aliquota_ipi: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("100"))
+    difal_uf_dest_aliquota: Decimal = Field(
+        default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("100")
+    )
 
     @property
     def vProd(self) -> Decimal:
         """Total gross product value (qCom * vUnCom) rounded to 2 decimal places."""
         return (self.qCom * self.vUnCom).quantize(Decimal("0.01"))
+
+
+class NFePayment(BaseModel):
+    """Payment entry (<detPag>) for NF-e 4.00 generation."""
+
+    indPag: Literal["0", "1"] = Field(default="0", description="0=À vista, 1=A prazo.")
+    tPag: str = Field(default="01", pattern=r"^\d{2}$", description="Payment method code.")
+    vPag: Decimal | None = Field(default=None, ge=Decimal("0"))
 
 
 class NFeConfig(BaseModel):
@@ -115,11 +133,12 @@ class NFeConfig(BaseModel):
     tpNF: Literal["0", "1"] = Field(default="1")
     idDest: Literal["1", "2", "3"] = Field(default="1")
     finNFe: Literal["1", "2", "3", "4"] = Field(default="1")
+    indFinal: Literal["0", "1"] = Field(default="1")
     modFrete: Literal["0", "1", "2", "3", "4", "9"] = Field(default="9")
     issuer: NFeParty = Field(default_factory=NFeParty)
     recipient: NFeParty = Field(
         default_factory=lambda: NFeParty(
-            CNPJ="99888777000166",
+            CNPJ="99888777000100",
             xNome="CLIENTE FICTICIO DE TESTE S.A.",
             xFant="CLIENTE TESTE",
             IE="110042490115",
@@ -134,6 +153,9 @@ class NFeConfig(BaseModel):
     )
     products: list[NFeProduct] = Field(default_factory=list)
     freight: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    insurance: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    other_expenses: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
     discount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
+    payments: list[NFePayment] = Field(default_factory=list)
     additional_info: str | None = Field(default=None, max_length=2000)
     simples_nacional: bool = Field(default=False)

@@ -11,6 +11,12 @@ from lxml import etree
 
 from fiscalfixtures.exceptions import ValidationError
 from fiscalfixtures.models.nfe import ValidationResult
+from fiscalfixtures.validators.fiscal_rules import (
+    calculate_expected_vnf,
+    is_valid_cnpj,
+    is_valid_cpf,
+    is_valid_nfe_access_key,
+)
 from fiscalfixtures.validators.schema_validator import (
     SchemaValidator,
     create_secure_xml_parser,
@@ -18,11 +24,27 @@ from fiscalfixtures.validators.schema_validator import (
 
 NFE_NAMESPACE = "http://www.portalfiscal.inf.br/nfe"
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB
+DEFAULT_MAX_DEPTH = 64
 
 # Reject DOCTYPE / ENTITY declarations to block XXE and entity expansion payloads.
 _FORBIDDEN_XML_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 
 _REQUIRED_INF_NFE_SECTIONS = ("ide", "emit", "dest", "det", "total", "transp")
+
+
+def _max_tree_depth(root: etree._Element, limit: int = DEFAULT_MAX_DEPTH) -> int:
+    """Compute XML tree depth iteratively up to ``limit + 1`` to prevent recursion DoS."""
+    max_depth = 1
+    stack: list[tuple[etree._Element, int]] = [(root, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > max_depth:
+            max_depth = depth
+        if max_depth > limit:
+            return max_depth
+        for child in node:
+            stack.append((child, depth + 1))
+    return max_depth
 
 
 def _elem_tag(elem: etree._Element) -> str:
@@ -105,10 +127,17 @@ def validate_xml_string(
     parser = create_secure_xml_parser()
     try:
         root = etree.fromstring(raw_bytes, parser=parser)
-    except etree.XMLSyntaxError as exc:
+    except (etree.XMLSyntaxError, ValueError) as exc:
         return ValidationResult(
             is_valid=False,
-            errors=[f"XML syntax error: {exc}"],
+            errors=[f"XML syntax/encoding error: {exc}"],
+            validation_stage="well_formedness",
+        )
+
+    if _max_tree_depth(root) > DEFAULT_MAX_DEPTH:
+        return ValidationResult(
+            is_valid=False,
+            errors=[f"XML nesting depth exceeds maximum allowed limit ({DEFAULT_MAX_DEPTH})."],
             validation_stage="well_formedness",
         )
 
@@ -239,12 +268,33 @@ def _validate_tree(
     schema_version = inf_nfe.get("versao")
     if not schema_version:
         errors.append("Missing 'versao' attribute on <infNFe>.")
+    elif schema_version != "4.00":
+        errors.append(f"Unsupported <infNFe> layout version '{schema_version}'. Expected '4.00'.")
 
     for section in _REQUIRED_INF_NFE_SECTIONS:
         if _find_child(inf_nfe, section, namespace) is None:
             errors.append(f"Missing required <{section}> section inside <infNFe>.")
 
-    # Validate numeric fields in <det>/<prod> and <total>/<ICMSTot>
+    ide_node = _find_child(inf_nfe, "ide", namespace)
+    if ide_node is not None:
+        mod_node = _find_child(ide_node, "mod", namespace)
+        mod_text = _elem_text(mod_node) if mod_node is not None else None
+        if mod_text is not None and mod_text.strip() != "55":
+            errors.append(f"Invalid <mod> '{mod_text.strip()}' for NF-e. Expected '55'.")
+
+        nnf_node = _find_child(ide_node, "nNF", namespace)
+        nnf_text = _elem_text(nnf_node) if nnf_node is not None else None
+        if nnf_node is None or not (nnf_text and nnf_text.strip()):
+            errors.append("Missing required <nNF> inside <ide>.")
+        elif not re.fullmatch(r"[1-9]\d{0,8}", nnf_text.strip()):
+            errors.append(f"Invalid <nNF> '{nnf_text.strip()}'. Expected integer 1..999999999.")
+
+        serie_node = _find_child(ide_node, "serie", namespace)
+        serie_text = _elem_text(serie_node) if serie_node is not None else None
+        if serie_text is not None and not re.fullmatch(r"\d{1,3}", serie_text.strip()):
+            errors.append(f"Invalid <serie> '{serie_text.strip()}'. Expected 0..999.")
+
+    # Validate numeric & required fields in <det>/<prod> and <total>/<ICMSTot>
     det_nodes = _findall_children(inf_nfe, "det", namespace)
     sum_v_prod = Decimal("0.00")
     for idx, det in enumerate(det_nodes, start=1):
@@ -252,6 +302,22 @@ def _validate_tree(
         if prod is None:
             errors.append(f"Missing <prod> inside <det> item #{idx}.")
             continue
+        for req_text_tag in ("xProd", "uCom"):
+            req_elem = _find_child(prod, req_text_tag, namespace)
+            req_val = _elem_text(req_elem) if req_elem is not None else None
+            if req_elem is None or not (req_val and req_val.strip()):
+                errors.append(f"Missing <{req_text_tag}> in <det> item #{idx}.")
+
+        ncm_elem = _find_child(prod, "NCM", namespace)
+        ncm_val = _elem_text(ncm_elem) if ncm_elem is not None else None
+        if ncm_val is not None and not re.fullmatch(r"(?:\d{8}|00)", ncm_val.strip()):
+            errors.append(f"Invalid <NCM> '{ncm_val.strip()}' in <det> item #{idx}.")
+
+        cfop_elem = _find_child(prod, "CFOP", namespace)
+        cfop_val = _elem_text(cfop_elem) if cfop_elem is not None else None
+        if cfop_val is not None and not re.fullmatch(r"\d{4}", cfop_val.strip()):
+            errors.append(f"Invalid <CFOP> '{cfop_val.strip()}' in <det> item #{idx}.")
+
         for num_tag in ("qCom", "vUnCom", "vProd"):
             elem = _find_child(prod, num_tag, namespace)
             elem_text = _elem_text(elem) if elem is not None else None
@@ -260,11 +326,16 @@ def _validate_tree(
                 continue
             try:
                 val = Decimal(elem_text.strip())
+                if num_tag == "qCom" and val <= Decimal("0"):
+                    errors.append(f"<qCom> must be greater than zero in <det> item #{idx}.")
+                elif num_tag == "vUnCom" and val < Decimal("0"):
+                    errors.append(f"<vUnCom> must be non-negative in <det> item #{idx}.")
                 if num_tag == "vProd":
                     sum_v_prod += val
             except InvalidOperation:
                 errors.append(f"Invalid numeric value '{elem_text}' in <{num_tag}> (item #{idx}).")
 
+    icms_tot_values: dict[str, Decimal] = {}
     total_node = _find_child(inf_nfe, "total", namespace)
     if total_node is not None:
         icms_tot = _find_child(total_node, "ICMSTot", namespace)
@@ -278,13 +349,33 @@ def _validate_tree(
                     errors.append(f"Missing <{tot_tag}> inside <ICMSTot>.")
                 else:
                     try:
-                        Decimal(elem_text.strip())
+                        icms_tot_values[tot_tag] = Decimal(elem_text.strip())
                     except InvalidOperation:
                         errors.append(
                             f"Invalid numeric value '{elem_text}' in <ICMSTot>/<{tot_tag}>."
                         )
+            for opt_tag in (
+                "vDesc",
+                "vICMSDeson",
+                "vST",
+                "vFCPST",
+                "vFrete",
+                "vSeg",
+                "vOutro",
+                "vII",
+                "vIPI",
+                "vIPIDevol",
+            ):
+                opt_elem = _find_child(icms_tot, opt_tag, namespace)
+                opt_text = _elem_text(opt_elem) if opt_elem is not None else None
+                if opt_text and opt_text.strip():
+                    try:
+                        icms_tot_values[opt_tag] = Decimal(opt_text.strip())
+                    except InvalidOperation:
+                        errors.append(
+                            f"Invalid numeric value '{opt_text}' in <ICMSTot>/<{opt_tag}>."
+                        )
 
-    ide_node = _find_child(inf_nfe, "ide", namespace)
     if ide_node is not None:
         tp_amb = _find_child(ide_node, "tpAmb", namespace)
         if tp_amb is not None and _elem_text(tp_amb) == "1":
@@ -301,6 +392,22 @@ def _validate_tree(
             document_type=document_type,
             schema_version=schema_version,
             validation_stage="structural",
+        )
+
+    business_errors = _validate_business_rules(
+        inf_nfe=inf_nfe,
+        namespace=namespace,
+        sum_v_prod=sum_v_prod,
+        icms_tot_values=icms_tot_values,
+    )
+    if business_errors:
+        return ValidationResult(
+            is_valid=False,
+            errors=business_errors,
+            warnings=warnings,
+            document_type=document_type,
+            schema_version=schema_version,
+            validation_stage="business_rules",
         )
 
     if xsd_path is not None:
@@ -329,3 +436,82 @@ def _validate_tree(
         schema_version=schema_version,
         validation_stage="completed",
     )
+
+
+def _validate_business_rules(
+    *,
+    inf_nfe: etree._Element,
+    namespace: str | None,
+    sum_v_prod: Decimal,
+    icms_tot_values: dict[str, Decimal],
+) -> list[str]:
+    """Validate documented NF-e 4.00 business rules (MOC NF-e 4.00 / Receita Federal)."""
+    errors: list[str] = []
+
+    inf_id = inf_nfe.get("Id") or ""
+    if not inf_id.startswith("NFe") or not is_valid_nfe_access_key(inf_id[3:]):
+        errors.append(
+            f"Invalid <infNFe> Id '{inf_id}': expected 'NFe' + 44-digit key with valid mod-11 cDV."
+        )
+
+    for party_tag in ("emit", "dest"):
+        party = _find_child(inf_nfe, party_tag, namespace)
+        if party is None:
+            continue
+        cnpj_node = _find_child(party, "CNPJ", namespace)
+        cpf_node = _find_child(party, "CPF", namespace)
+        if cnpj_node is not None:
+            cnpj_val = (_elem_text(cnpj_node) or "").strip()
+            if not is_valid_cnpj(cnpj_val):
+                errors.append(f"Invalid CNPJ '{cnpj_val}' in <{party_tag}>.")
+        elif cpf_node is not None:
+            cpf_val = (_elem_text(cpf_node) or "").strip()
+            if not is_valid_cpf(cpf_val):
+                errors.append(f"Invalid CPF '{cpf_val}' in <{party_tag}>.")
+
+    if "vProd" in icms_tot_values and abs(icms_tot_values["vProd"] - sum_v_prod) > Decimal("0.01"):
+        errors.append(
+            f"<ICMSTot>/<vProd> ({icms_tot_values['vProd']}) diverges from sum of item <vProd> "
+            f"({sum_v_prod.quantize(Decimal('0.01'))})."
+        )
+
+    if "vProd" in icms_tot_values and "vNF" in icms_tot_values:
+        expected_vnf = calculate_expected_vnf(
+            v_prod=icms_tot_values["vProd"],
+            v_desc=icms_tot_values.get("vDesc", Decimal("0.00")),
+            v_icms_deson=icms_tot_values.get("vICMSDeson", Decimal("0.00")),
+            v_st=icms_tot_values.get("vST", Decimal("0.00")),
+            v_fcp_st=icms_tot_values.get("vFCPST", Decimal("0.00")),
+            v_frete=icms_tot_values.get("vFrete", Decimal("0.00")),
+            v_seg=icms_tot_values.get("vSeg", Decimal("0.00")),
+            v_outro=icms_tot_values.get("vOutro", Decimal("0.00")),
+            v_ii=icms_tot_values.get("vII", Decimal("0.00")),
+            v_ipi=icms_tot_values.get("vIPI", Decimal("0.00")),
+            v_ipi_devol=icms_tot_values.get("vIPIDevol", Decimal("0.00")),
+        )
+        if abs(icms_tot_values["vNF"] - expected_vnf) > Decimal("0.01"):
+            errors.append(
+                f"<ICMSTot>/<vNF> ({icms_tot_values['vNF']}) diverges from expected total "
+                f"({expected_vnf})."
+            )
+
+    pag_node = _find_child(inf_nfe, "pag", namespace)
+    if pag_node is not None and "vNF" in icms_tot_values:
+        sum_v_pag = Decimal("0.00")
+        has_det_pag = False
+        for det_pag in _findall_children(pag_node, "detPag", namespace):
+            has_det_pag = True
+            vpag_node = _find_child(det_pag, "vPag", namespace)
+            vpag_text = (_elem_text(vpag_node) or "").strip() if vpag_node is not None else ""
+            if vpag_text:
+                try:
+                    sum_v_pag += Decimal(vpag_text)
+                except InvalidOperation:
+                    errors.append(f"Invalid numeric value '{vpag_text}' in <detPag>/<vPag>.")
+        if has_det_pag and abs(sum_v_pag - icms_tot_values["vNF"]) > Decimal("0.01"):
+            errors.append(
+                f"Sum of <detPag>/<vPag> ({sum_v_pag.quantize(Decimal('0.01'))}) diverges from "
+                f"<ICMSTot>/<vNF> ({icms_tot_values['vNF']})."
+            )
+
+    return errors

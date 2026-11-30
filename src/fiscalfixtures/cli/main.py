@@ -11,6 +11,7 @@ from fiscalfixtures.exceptions import FiscalFixturesError
 from fiscalfixtures.fixtures.loader import get_fixture_metadata, list_fixtures
 from fiscalfixtures.generators.nfe import NFeGenerator
 from fiscalfixtures.scenarios.catalog import list_scenarios
+from fiscalfixtures.validators.schema_validator import resolve_local_schema_path
 from fiscalfixtures.validators.xml_validator import validate_xml_file
 
 app = typer.Typer(
@@ -60,6 +61,8 @@ def info_cmd(
     typer.echo(f"Created At:     {meta.created_at.isoformat()}")
     typer.echo(f"Description:    {meta.description}")
     typer.echo(f"Documentation:  {meta.documentation}")
+    if meta.technical_source:
+        typer.echo(f"Source:         {meta.technical_source}")
 
 
 @app.command("generate")
@@ -113,10 +116,37 @@ def validate_cmd(
     xsd: Path | None = typer.Option(
         None, "--xsd", help="Optional path to a local XSD schema file."
     ),
+    schema_version: str | None = typer.Option(
+        None,
+        "--schema-version",
+        help="Resolve a versioned local XSD schema (e.g. 4.00) from --schemas-dir.",
+    ),
+    schemas_dir: Path = typer.Option(
+        Path("schemas"),
+        "--schemas-dir",
+        help="Directory containing local versioned XSD schemas.",
+    ),
+    xsd_sha256: str | None = typer.Option(
+        None,
+        "--xsd-sha256",
+        help="Optional expected SHA-256 hex digest to verify XSD integrity.",
+    ),
 ) -> None:
-    """Validate an XML file (well-formedness, structure, and optional XSD)."""
+    """Validate an XML file (well-formedness, structure, business rules, and optional XSD)."""
+    resolved_xsd = xsd
+    if resolved_xsd is None and schema_version is not None:
+        try:
+            resolved_xsd = resolve_local_schema_path("nfe", schema_version, schemas_dir=schemas_dir)
+        except FiscalFixturesError as exc:
+            typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+
     try:
-        result = validate_xml_file(file_path, xsd_path=xsd)
+        result = validate_xml_file(
+            file_path,
+            xsd_path=resolved_xsd,
+            expected_xsd_sha256=xsd_sha256,
+        )
     except FiscalFixturesError as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
@@ -148,6 +178,27 @@ def scenarios_cmd() -> None:
         typer.echo(
             f"{item.id:<26} | {outcome:<7} | stage={item.expected_stage:<15} | {item.description}"
         )
+
+
+@app.command("schemas")
+def schemas_cmd(
+    schemas_dir: Path = typer.Option(
+        Path("schemas"),
+        "--schemas-dir",
+        help="Local directory to check for user-supplied XSD files.",
+    ),
+) -> None:
+    """List supported schema versions, official SEFAZ sources, and local availability."""
+    supported = [
+        ("NF-e (Modelo 55)", "nfe", "4.00", "Portal da NF-e (MOC 4.00)"),
+    ]
+    for label, doc_key, version, source in supported:
+        try:
+            local_path = resolve_local_schema_path(doc_key, version, schemas_dir=schemas_dir)
+            status = f"LOCAL_FOUND ({local_path})"
+        except FiscalFixturesError:
+            status = "NOT_BUNDLED (supply locally; see schemas/README.md)"
+        typer.echo(f"{label:<18} | v{version:<5} | {source:<26} | {status}")
 
 
 @app.command("version")

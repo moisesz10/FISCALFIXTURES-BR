@@ -35,19 +35,52 @@ def test_deterministic_generation_with_seed() -> None:
         "freight_and_discount",
         "additional_info",
         "simples_nacional",
+        "interstate_difal",
+        "complementar",
+        "ajuste",
+        "entrada",
+        "multiple_payments",
+        "full_totals",
     ],
 )
 def test_all_supported_scenarios_generate_valid_xml(scenario: str) -> None:
     generator = NFeGenerator(seed=100)
     xml = generator.generate(scenario=scenario)
     result = validate_xml(xml)
-    assert result.is_valid is True
+    assert result.is_valid is True, f"Scenario {scenario} failed: {result.errors}"
     assert result.errors == []
 
 
+def test_generator_ipi_difal_and_custom_payments() -> None:
+    generator = NFeGenerator(seed=55)
+    xml = generator.generate(
+        scenario="interstate_difal",
+        products=[
+            NFeProduct(
+                cProd="DIFAL-1",
+                xProd="PRODUTO INTERESTADUAL",
+                CFOP="6108",
+                qCom=Decimal("1.0000"),
+                vUnCom=Decimal("200.00"),
+                aliquota_ipi=Decimal("10.00"),
+                difal_uf_dest_aliquota=Decimal("18.00"),
+            )
+        ],
+        payments=[
+            {"indPag": "0", "tPag": "01", "vPag": "120.00"},
+            {"indPag": "1", "tPag": "15", "vPag": "100.00"},
+        ],
+    )
+    assert "<ICMSUFDest>" in xml
+    assert "<vIPI>20.00</vIPI>" in xml
+    assert "<vNF>220.00</vNF>" in xml
+    result = validate_xml(xml)
+    assert result.is_valid is True, result.errors
+
+
 def test_custom_issuer_recipient_and_products() -> None:
-    issuer = NFeParty(CNPJ="22333444000155", xNome="EMISSOR CUSTOM FICTICIO LTDA")
-    recipient = NFeParty(CNPJ="55666777000188", xNome="DESTINATARIO CUSTOM FICTICIO")
+    issuer = NFeParty(CNPJ="22333444000181", xNome="EMISSOR CUSTOM FICTICIO LTDA")
+    recipient = NFeParty(CNPJ="55666777000181", xNome="DESTINATARIO CUSTOM FICTICIO")
     products = [
         NFeProduct(
             cProd="SKU-10",

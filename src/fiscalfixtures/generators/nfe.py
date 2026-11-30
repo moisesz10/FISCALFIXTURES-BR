@@ -12,7 +12,8 @@ from lxml import etree
 from pydantic import ValidationError as PydanticValidationError
 
 from fiscalfixtures.exceptions import GeneratorError
-from fiscalfixtures.models.nfe import NFeConfig, NFeParty, NFeProduct
+from fiscalfixtures.models.nfe import NFeConfig, NFeParty, NFePayment, NFeProduct
+from fiscalfixtures.validators.fiscal_rules import compute_nfe_key_dv
 
 NFE_NAMESPACE = "http://www.portalfiscal.inf.br/nfe"
 _BRT = timezone(timedelta(hours=-3))
@@ -23,19 +24,19 @@ _SUPPORTED_SCENARIOS = frozenset(
         "freight_and_discount",
         "additional_info",
         "simples_nacional",
+        "interstate_difal",
+        "complementar",
+        "ajuste",
+        "entrada",
+        "multiple_payments",
+        "full_totals",
     }
 )
 
 
 def _compute_mod11_dv(key43: str) -> str:
     """Compute the NF-e access key modulo-11 check digit."""
-    weights = [2, 3, 4, 5, 6, 7, 8, 9]
-    total = 0
-    for idx, ch in enumerate(reversed(key43)):
-        total += int(ch) * weights[idx % len(weights)]
-    remainder = total % 11
-    dv = 0 if remainder in (0, 1) else 11 - remainder
-    return str(dv)
+    return compute_nfe_key_dv(key43)
 
 
 def _sub(parent: etree._Element, tag: str, text: str | None = None) -> etree._Element:
@@ -73,11 +74,18 @@ class NFeGenerator:
         issuer: NFeParty | dict[str, Any] | None = None,
         recipient: NFeParty | dict[str, Any] | None = None,
         freight: Decimal | float | str = "0.00",
+        insurance: Decimal | float | str = "0.00",
+        other_expenses: Decimal | float | str = "0.00",
         discount: Decimal | float | str = "0.00",
         additional_info: str | None = None,
         nat_op: str | None = None,
         serie: int = 1,
         n_nf: int | None = None,
+        tp_nf: str = "1",
+        id_dest: str = "1",
+        fin_nfe: str = "1",
+        ind_final: str = "1",
+        payments: Sequence[NFePayment | dict[str, Any]] | None = None,
     ) -> str:
         """Generate a fictional NF-e 4.00 XML string."""
         if scenario not in _SUPPORTED_SCENARIOS:
@@ -90,21 +98,34 @@ class NFeGenerator:
 
         try:
             freight_dec = Decimal(str(freight))
+            insurance_dec = Decimal(str(insurance))
+            other_dec = Decimal(str(other_expenses))
             discount_dec = Decimal(str(discount))
         except Exception as exc:
-            raise GeneratorError(f"Invalid numeric value for freight or discount: {exc}") from exc
+            raise GeneratorError(f"Invalid numeric value for totals: {exc}") from exc
 
-        if freight_dec < Decimal("0") or discount_dec < Decimal("0"):
-            raise GeneratorError("Freight and discount values must be non-negative.")
+        if min(freight_dec, insurance_dec, other_dec, discount_dec) < Decimal("0"):
+            raise GeneratorError(
+                "Freight, insurance, other_expenses, and discount values must be non-negative."
+            )
 
         product_list = self._resolve_products(products, scenario, rng)
+        resolved_payments = self._resolve_payments(payments)
+
         config_kwargs: dict[str, Any] = {
             "scenario": scenario,
             "serie": serie,
             "nNF": n_nf if n_nf is not None else rng.randint(1, 9999),
+            "tpNF": tp_nf,
+            "idDest": id_dest,
+            "finNFe": fin_nfe,
+            "indFinal": ind_final,
             "products": product_list,
             "freight": freight_dec,
+            "insurance": insurance_dec,
+            "other_expenses": other_dec,
             "discount": discount_dec,
+            "payments": resolved_payments,
             "additional_info": additional_info,
             "simples_nacional": scenario == "simples_nacional",
         }
@@ -126,8 +147,39 @@ class NFeGenerator:
             if discount_dec == Decimal("0"):
                 config_kwargs["discount"] = Decimal("10.00")
             config_kwargs["modFrete"] = "0"
+        elif scenario == "full_totals":
+            if freight_dec == Decimal("0"):
+                config_kwargs["freight"] = Decimal("30.00")
+            if insurance_dec == Decimal("0"):
+                config_kwargs["insurance"] = Decimal("15.00")
+            if other_dec == Decimal("0"):
+                config_kwargs["other_expenses"] = Decimal("5.00")
+            if discount_dec == Decimal("0"):
+                config_kwargs["discount"] = Decimal("10.00")
+            config_kwargs["modFrete"] = "0"
         elif freight_dec > Decimal("0"):
             config_kwargs["modFrete"] = "0"
+
+        if scenario == "interstate_difal":
+            config_kwargs["idDest"] = "2"
+            config_kwargs["indFinal"] = "1"
+            for item in product_list:
+                if item.CFOP.startswith("5"):
+                    item.CFOP = f"6{item.CFOP[1:]}"
+                if item.difal_uf_dest_aliquota == Decimal("0"):
+                    item.difal_uf_dest_aliquota = Decimal("18.00")
+        elif scenario == "complementar":
+            config_kwargs["finNFe"] = "2"
+            config_kwargs["natOp"] = nat_op or "NF-E COMPLEMENTAR FICTICIA"
+        elif scenario == "ajuste":
+            config_kwargs["finNFe"] = "3"
+            config_kwargs["natOp"] = nat_op or "NF-E DE AJUSTE FICTICIA"
+        elif scenario == "entrada":
+            config_kwargs["tpNF"] = "0"
+            config_kwargs["natOp"] = nat_op or "ENTRADA DE MERCADORIA FICTICIA"
+            for item in product_list:
+                if item.CFOP.startswith("5"):
+                    item.CFOP = f"1{item.CFOP[1:]}"
 
         if scenario == "additional_info" and additional_info is None:
             config_kwargs["additional_info"] = (
@@ -140,6 +192,23 @@ class NFeGenerator:
             raise GeneratorError(f"Invalid NF-e configuration: {exc}") from exc
 
         return self._build_xml(config, rng)
+
+    def _resolve_payments(
+        self,
+        payments: Sequence[NFePayment | dict[str, Any]] | None,
+    ) -> list[NFePayment]:
+        """Validate custom payment entries if provided."""
+        if not payments:
+            return []
+        resolved: list[NFePayment] = []
+        for entry in payments:
+            try:
+                resolved.append(
+                    entry if isinstance(entry, NFePayment) else NFePayment.model_validate(entry)
+                )
+            except PydanticValidationError as exc:
+                raise GeneratorError(f"Invalid payment specification: {exc}") from exc
+        return resolved
 
     def _resolve_products(
         self,
@@ -227,7 +296,7 @@ class NFeGenerator:
         _sub(ide, "cDV", c_dv)
         _sub(ide, "tpAmb", "2")  # Always homologation / test environment
         _sub(ide, "finNFe", config.finNFe)
-        _sub(ide, "indFinal", "1")
+        _sub(ide, "indFinal", config.indFinal)
         _sub(ide, "indPres", "1")
         _sub(ide, "procEmi", "0")
         _sub(ide, "verProc", "FiscalFixturesBR-0.1.0")
@@ -241,19 +310,31 @@ class NFeGenerator:
         total_v_prod = Decimal("0.00")
         total_v_bc = Decimal("0.00")
         total_v_icms = Decimal("0.00")
+        total_v_ipi = Decimal("0.00")
         total_v_pis = Decimal("0.00")
         total_v_cofins = Decimal("0.00")
         total_v_frete = config.freight
+        total_v_seg = config.insurance
+        total_v_outro = config.other_expenses
         total_v_desc = config.discount
 
         for idx, item in enumerate(config.products, start=1):
             v_prod = item.vProd
             total_v_prod += v_prod
             item_frete = item.vFrete
+            item_seg = item.vSeg
+            item_outro = item.vOutro
             item_desc = item.vDesc
             if idx == 1:
                 item_frete += config.freight
+                item_seg += config.insurance
+                item_outro += config.other_expenses
                 item_desc += config.discount
+
+            total_v_frete += item.vFrete
+            total_v_seg += item.vSeg
+            total_v_outro += item.vOutro
+            total_v_desc += item.vDesc
 
             det = etree.SubElement(inf_nfe, f"{{{NFE_NAMESPACE}}}det", nItem=str(idx))
             prod = _sub(det, "prod")
@@ -268,8 +349,12 @@ class NFeGenerator:
             _sub(prod, "vProd", _fmt_dec(v_prod, 2))
             if item_frete > Decimal("0"):
                 _sub(prod, "vFrete", _fmt_dec(item_frete, 2))
+            if item_seg > Decimal("0"):
+                _sub(prod, "vSeg", _fmt_dec(item_seg, 2))
             if item_desc > Decimal("0"):
                 _sub(prod, "vDesc", _fmt_dec(item_desc, 2))
+            if item_outro > Decimal("0"):
+                _sub(prod, "vOutro", _fmt_dec(item_outro, 2))
             _sub(prod, "cEANTrib", "SEM GTIN")
             _sub(prod, "uTrib", item.uCom)
             _sub(prod, "qTrib", _fmt_dec(item.qCom, 4))
@@ -297,7 +382,10 @@ class NFeGenerator:
                 _sub(cofins_outr, "pCOFINS", "0.00")
                 _sub(cofins_outr, "vCOFINS", "0.00")
             else:
-                v_bc = max(Decimal("0.00"), v_prod - item_desc + item_frete)
+                v_bc = max(
+                    Decimal("0.00"),
+                    v_prod - item_desc + item_frete + item_seg + item_outro,
+                )
                 v_icms = (v_bc * item.aliquota_icms / Decimal("100")).quantize(Decimal("0.01"))
                 v_pis = (v_bc * Decimal("0.0165")).quantize(Decimal("0.01"))
                 v_cofins = (v_bc * Decimal("0.0760")).quantize(Decimal("0.01"))
@@ -315,6 +403,17 @@ class NFeGenerator:
                 _sub(icms00, "pICMS", _fmt_dec(item.aliquota_icms, 2))
                 _sub(icms00, "vICMS", _fmt_dec(v_icms, 2))
 
+                if item.aliquota_ipi > Decimal("0"):
+                    v_ipi = (v_bc * item.aliquota_ipi / Decimal("100")).quantize(Decimal("0.01"))
+                    total_v_ipi += v_ipi
+                    ipi = _sub(imposto, "IPI")
+                    _sub(ipi, "cEnq", "999")
+                    ipi_trib = _sub(ipi, "IPITrib")
+                    _sub(ipi_trib, "CST", "50")
+                    _sub(ipi_trib, "vBC", _fmt_dec(v_bc, 2))
+                    _sub(ipi_trib, "pIPI", _fmt_dec(item.aliquota_ipi, 2))
+                    _sub(ipi_trib, "vIPI", _fmt_dec(v_ipi, 2))
+
                 pis = _sub(imposto, "PIS")
                 pis_aliq = _sub(pis, "PISAliq")
                 _sub(pis_aliq, "CST", "01")
@@ -329,7 +428,27 @@ class NFeGenerator:
                 _sub(cofins_aliq, "pCOFINS", "7.60")
                 _sub(cofins_aliq, "vCOFINS", _fmt_dec(v_cofins, 2))
 
-        total_v_nf = total_v_prod - total_v_desc + total_v_frete
+                if (
+                    config.idDest == "2"
+                    and config.indFinal == "1"
+                    and item.difal_uf_dest_aliquota > Decimal("0")
+                ):
+                    p_inter = Decimal("12.00")
+                    p_difal = max(Decimal("0.00"), item.difal_uf_dest_aliquota - p_inter)
+                    v_difal = (v_bc * p_difal / Decimal("100")).quantize(Decimal("0.01"))
+                    icms_uf_dest = _sub(imposto, "ICMSUFDest")
+                    _sub(icms_uf_dest, "vBCUFDest", _fmt_dec(v_bc, 2))
+                    _sub(icms_uf_dest, "pFCPUFDest", "0.00")
+                    _sub(icms_uf_dest, "pICMSUFDest", _fmt_dec(item.difal_uf_dest_aliquota, 2))
+                    _sub(icms_uf_dest, "pICMSInter", _fmt_dec(p_inter, 2))
+                    _sub(icms_uf_dest, "pICMSInterPart", "100.00")
+                    _sub(icms_uf_dest, "vFCPUFDest", "0.00")
+                    _sub(icms_uf_dest, "vICMSUFDest", _fmt_dec(v_difal, 2))
+                    _sub(icms_uf_dest, "vICMSUFRemet", "0.00")
+
+        total_v_nf = (
+            total_v_prod - total_v_desc + total_v_frete + total_v_seg + total_v_outro + total_v_ipi
+        )
         if total_v_nf < Decimal("0.00"):
             raise GeneratorError("Discount exceeds total product and freight value (vNF < 0).")
 
@@ -346,14 +465,14 @@ class NFeGenerator:
         _sub(icms_tot, "vFCPSTRet", "0.00")
         _sub(icms_tot, "vProd", _fmt_dec(total_v_prod, 2))
         _sub(icms_tot, "vFrete", _fmt_dec(total_v_frete, 2))
-        _sub(icms_tot, "vSeg", "0.00")
+        _sub(icms_tot, "vSeg", _fmt_dec(total_v_seg, 2))
         _sub(icms_tot, "vDesc", _fmt_dec(total_v_desc, 2))
         _sub(icms_tot, "vII", "0.00")
-        _sub(icms_tot, "vIPI", "0.00")
+        _sub(icms_tot, "vIPI", _fmt_dec(total_v_ipi, 2))
         _sub(icms_tot, "vIPIDevol", "0.00")
         _sub(icms_tot, "vPIS", _fmt_dec(total_v_pis, 2))
         _sub(icms_tot, "vCOFINS", _fmt_dec(total_v_cofins, 2))
-        _sub(icms_tot, "vOutro", "0.00")
+        _sub(icms_tot, "vOutro", _fmt_dec(total_v_outro, 2))
         _sub(icms_tot, "vNF", _fmt_dec(total_v_nf, 2))
 
         # <transp>
@@ -362,9 +481,26 @@ class NFeGenerator:
 
         # <pag>
         pag = _sub(inf_nfe, "pag")
-        det_pag = _sub(pag, "detPag")
-        _sub(det_pag, "tPag", "01")
-        _sub(det_pag, "vPag", _fmt_dec(total_v_nf, 2))
+        if config.payments:
+            for pay in config.payments:
+                det_pag = _sub(pag, "detPag")
+                _sub(det_pag, "indPag", pay.indPag)
+                _sub(det_pag, "tPag", pay.tPag)
+                val_pag = pay.vPag if pay.vPag is not None else total_v_nf
+                _sub(det_pag, "vPag", _fmt_dec(val_pag, 2))
+        elif config.scenario == "multiple_payments":
+            half = (total_v_nf / Decimal("2")).quantize(Decimal("0.01"))
+            rest = total_v_nf - half
+            for ind_pag, t_pag, val_pag in [("0", "01", half), ("1", "15", rest)]:
+                det_pag = _sub(pag, "detPag")
+                _sub(det_pag, "indPag", ind_pag)
+                _sub(det_pag, "tPag", t_pag)
+                _sub(det_pag, "vPag", _fmt_dec(val_pag, 2))
+        else:
+            det_pag = _sub(pag, "detPag")
+            _sub(det_pag, "indPag", "0")
+            _sub(det_pag, "tPag", "01")
+            _sub(det_pag, "vPag", _fmt_dec(total_v_nf, 2))
 
         # <infAdic>
         if config.additional_info:

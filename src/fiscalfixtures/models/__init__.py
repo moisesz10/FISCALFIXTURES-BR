@@ -5,6 +5,7 @@ from fiscalfixtures.models.nfe import (
     NFeAddress,
     NFeConfig,
     NFeParty,
+    NFePayment,
     NFeProduct,
     ValidationResult,
 )
@@ -14,6 +15,7 @@ __all__ = [
     "NFeAddress",
     "NFeConfig",
     "NFeParty",
+    "NFePayment",
     "NFeProduct",
     "ValidationResult",
 ]
