@@ -14,4 +14,4 @@ result = validate_xml("examples/nfe/basic.xml")
 print(result.is_valid, result.validation_stage, result.errors)
 ```
 
-> Structural validity does **not** imply SEFAZ authorization or legal fiscal compliance.
+> Structural validity does **not** imply SEFAZ authorization or legal fiscal compliance. Unsigned test XMLs generated without a digital certificate will also report a missing `<Signature>` element when validated against the full official `nfe_v4.00.xsd`.

@@ -127,6 +127,15 @@ def test_generator_difal_uses_7_percent_for_sp_to_ba_and_4_for_imported() -> Non
     assert "<pICMSInter>4.00</pICMSInter>" in xml_4
 
 
+def test_generated_xml_matches_sefaz_verproc_and_prod_element_order() -> None:
+    xml = NFeGenerator(seed=42).generate(scenario="full_totals")
+    assert "<verProc>FiscalFixtures-0.1.0</verProc>" in xml
+    assert xml.index("<vUnTrib>") < xml.index("<vFrete>") < xml.index("<indTot>")
+    assert (
+        xml.index("<vFrete>") < xml.index("<vSeg>") < xml.index("<vDesc>") < xml.index("<vOutro>")
+    )
+
+
 def test_custom_issuer_recipient_and_products() -> None:
     issuer = NFeParty(CNPJ="22333444000181", xNome="EMISSOR CUSTOM FICTICIO LTDA")
     recipient = NFeParty(CNPJ="55666777000181", xNome="DESTINATARIO CUSTOM FICTICIO")
