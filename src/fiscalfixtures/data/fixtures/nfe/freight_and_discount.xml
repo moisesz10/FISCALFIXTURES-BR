@@ -21,7 +21,7 @@
       <indFinal>1</indFinal>
       <indPres>1</indPres>
       <procEmi>0</procEmi>
-      <verProc>FiscalFixturesBR-0.1.0</verProc>
+      <verProc>FiscalFixtures-0.1.0</verProc>
     </ide>
     <emit>
       <CNPJ>11222333000181</CNPJ>
@@ -68,12 +68,12 @@
         <qCom>1.0000</qCom>
         <vUnCom>500.0000</vUnCom>
         <vProd>500.00</vProd>
-        <vFrete>35.00</vFrete>
-        <vDesc>50.00</vDesc>
         <cEANTrib>SEM GTIN</cEANTrib>
         <uTrib>UN</uTrib>
         <qTrib>1.0000</qTrib>
         <vUnTrib>500.0000</vUnTrib>
+        <vFrete>35.00</vFrete>
+        <vDesc>50.00</vDesc>
         <indTot>1</indTot>
       </prod>
       <imposto>

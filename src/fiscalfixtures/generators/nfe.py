@@ -343,7 +343,7 @@ class NFeGenerator:
         _sub(ide, "indFinal", config.indFinal)
         _sub(ide, "indPres", "1")
         _sub(ide, "procEmi", "0")
-        _sub(ide, "verProc", "FiscalFixturesBR-0.1.0")
+        _sub(ide, "verProc", "FiscalFixtures-0.1.0")
 
         # <emit>
         self._append_party(inf_nfe, "emit", config.issuer, is_issuer=True)
@@ -391,6 +391,10 @@ class NFeGenerator:
             _sub(prod, "qCom", _fmt_dec(item.qCom, 4))
             _sub(prod, "vUnCom", _fmt_dec(item.vUnCom, 4))
             _sub(prod, "vProd", _fmt_dec(v_prod, 2))
+            _sub(prod, "cEANTrib", "SEM GTIN")
+            _sub(prod, "uTrib", item.uCom)
+            _sub(prod, "qTrib", _fmt_dec(item.qCom, 4))
+            _sub(prod, "vUnTrib", _fmt_dec(item.vUnCom, 4))
             if item_frete > Decimal("0"):
                 _sub(prod, "vFrete", _fmt_dec(item_frete, 2))
             if item_seg > Decimal("0"):
@@ -399,10 +403,6 @@ class NFeGenerator:
                 _sub(prod, "vDesc", _fmt_dec(item_desc, 2))
             if item_outro > Decimal("0"):
                 _sub(prod, "vOutro", _fmt_dec(item_outro, 2))
-            _sub(prod, "cEANTrib", "SEM GTIN")
-            _sub(prod, "uTrib", item.uCom)
-            _sub(prod, "qTrib", _fmt_dec(item.qCom, 4))
-            _sub(prod, "vUnTrib", _fmt_dec(item.vUnCom, 4))
             _sub(prod, "indTot", "1")
 
             imposto = _sub(det, "imposto")
