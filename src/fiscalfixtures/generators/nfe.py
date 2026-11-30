@@ -89,6 +89,8 @@ class NFeGenerator:
         fin_nfe: str = "1",
         ind_final: str = "1",
         payments: Sequence[NFePayment | dict[str, Any]] | None = None,
+        difal_uf_dest_aliquota: Decimal | float | str | None = None,
+        difal_fcp_aliquota: Decimal | float | str = "0.00",
     ) -> str:
         """Generate a fictional NF-e 4.00 XML string."""
         if scenario not in _SUPPORTED_SCENARIOS:
@@ -183,11 +185,23 @@ class NFeGenerator:
                         CEP="20010000",
                     ),
                 )
+            explicit_dest_rate = (
+                Decimal(str(difal_uf_dest_aliquota)) if difal_uf_dest_aliquota is not None else None
+            )
+            explicit_fcp_rate = Decimal(str(difal_fcp_aliquota))
             for item in product_list:
                 if item.CFOP.startswith("5"):
                     item.CFOP = f"6{item.CFOP[1:]}"
-                if item.difal_uf_dest_aliquota == Decimal("0"):
-                    item.difal_uf_dest_aliquota = Decimal("18.00")
+                if item.difal_uf_dest_aliquota is None and explicit_dest_rate is not None:
+                    item.difal_uf_dest_aliquota = explicit_dest_rate
+                if item.difal_fcp_aliquota == Decimal("0") and explicit_fcp_rate > Decimal("0"):
+                    item.difal_fcp_aliquota = explicit_fcp_rate
+                if item.difal_uf_dest_aliquota is None:
+                    raise GeneratorError(
+                        "Scenario 'interstate_difal' requires an explicit destination UF "
+                        "internal ICMS rate ('difal_uf_dest_aliquota'). FiscalFixtures BR "
+                        "does not assume a universal state tax rate."
+                    )
         elif scenario == "complementar":
             config_kwargs["finNFe"] = "2"
             config_kwargs["natOp"] = nat_op or "NF-E COMPLEMENTAR FICTICIA"
@@ -210,6 +224,12 @@ class NFeGenerator:
             config = NFeConfig(**config_kwargs)
         except PydanticValidationError as exc:
             raise GeneratorError(f"Invalid NF-e configuration: {exc}") from exc
+
+        if scenario == "interstate_difal" and config.issuer.ender.UF == config.recipient.ender.UF:
+            raise GeneratorError(
+                "Scenario 'interstate_difal' does not apply when issuer and recipient "
+                f"share the same UF ('{config.issuer.ender.UF}')."
+            )
 
         return self._build_xml(config, rng)
 
@@ -452,6 +472,7 @@ class NFeGenerator:
                     config.idDest == "2"
                     and config.indFinal == "1"
                     and config.issuer.ender.UF != config.recipient.ender.UF
+                    and item.difal_uf_dest_aliquota is not None
                     and item.difal_uf_dest_aliquota > Decimal("0")
                 ):
                     p_inter = resolve_interstate_icms_rate(
@@ -461,13 +482,16 @@ class NFeGenerator:
                     )
                     p_difal = max(Decimal("0.00"), item.difal_uf_dest_aliquota - p_inter)
                     v_difal = (v_bc * p_difal / Decimal("100")).quantize(Decimal("0.01"))
+                    v_fcp_dest = (v_bc * item.difal_fcp_aliquota / Decimal("100")).quantize(
+                        Decimal("0.01")
+                    )
                     icms_uf_dest = _sub(imposto, "ICMSUFDest")
                     _sub(icms_uf_dest, "vBCUFDest", _fmt_dec(v_bc, 2))
-                    _sub(icms_uf_dest, "pFCPUFDest", "0.00")
+                    _sub(icms_uf_dest, "pFCPUFDest", _fmt_dec(item.difal_fcp_aliquota, 2))
                     _sub(icms_uf_dest, "pICMSUFDest", _fmt_dec(item.difal_uf_dest_aliquota, 2))
                     _sub(icms_uf_dest, "pICMSInter", _fmt_dec(p_inter, 2))
                     _sub(icms_uf_dest, "pICMSInterPart", "100.00")
-                    _sub(icms_uf_dest, "vFCPUFDest", "0.00")
+                    _sub(icms_uf_dest, "vFCPUFDest", _fmt_dec(v_fcp_dest, 2))
                     _sub(icms_uf_dest, "vICMSUFDest", _fmt_dec(v_difal, 2))
                     _sub(icms_uf_dest, "vICMSUFRemet", "0.00")
 

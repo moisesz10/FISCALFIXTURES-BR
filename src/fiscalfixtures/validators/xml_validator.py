@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, cast
@@ -12,6 +13,7 @@ from lxml import etree
 from fiscalfixtures.exceptions import ValidationError
 from fiscalfixtures.models.nfe import ValidationResult
 from fiscalfixtures.validators.fiscal_rules import (
+    BRAZILIAN_UFS,
     calculate_expected_vnf,
     is_valid_cnpj,
     is_valid_cpf,
@@ -289,7 +291,9 @@ def _validate_tree(
     if ide_node is not None:
         mod_node = _find_child(ide_node, "mod", namespace)
         mod_text = _elem_text(mod_node) if mod_node is not None else None
-        if mod_text is not None and mod_text.strip() != "55":
+        if mod_node is None or not (mod_text and mod_text.strip()):
+            errors.append("Missing required <mod> inside <ide>.")
+        elif mod_text.strip() != "55":
             errors.append(f"Invalid <mod> '{mod_text.strip()}' for NF-e. Expected '55'.")
 
         nnf_node = _find_child(ide_node, "nNF", namespace)
@@ -301,8 +305,22 @@ def _validate_tree(
 
         serie_node = _find_child(ide_node, "serie", namespace)
         serie_text = _elem_text(serie_node) if serie_node is not None else None
-        if serie_text is not None and not re.fullmatch(r"\d{1,3}", serie_text.strip()):
+        if serie_node is None or not (serie_text and serie_text.strip()):
+            errors.append("Missing required <serie> inside <ide>.")
+        elif not re.fullmatch(r"\d{1,3}", serie_text.strip()):
             errors.append(f"Invalid <serie> '{serie_text.strip()}'. Expected 0..999.")
+
+        dhemi_node = _find_child(ide_node, "dhEmi", namespace)
+        dhemi_text = _elem_text(dhemi_node) if dhemi_node is not None else None
+        if dhemi_node is None or not (dhemi_text and dhemi_text.strip()):
+            errors.append("Missing required <dhEmi> inside <ide>.")
+        else:
+            try:
+                datetime.fromisoformat(dhemi_text.strip())
+            except ValueError:
+                errors.append(
+                    f"Invalid <dhEmi> '{dhemi_text.strip()}'. Expected ISO-8601 datetime."
+                )
 
         for enum_tag, allowed_vals in (
             ("tpAmb", {"1", "2"}),
@@ -312,13 +330,20 @@ def _validate_tree(
         ):
             enum_node = _find_child(ide_node, enum_tag, namespace)
             enum_text = _elem_text(enum_node) if enum_node is not None else None
-            if enum_text is not None and enum_text.strip() not in allowed_vals:
+            if enum_node is None or not (enum_text and enum_text.strip()):
+                errors.append(f"Missing required <{enum_tag}> inside <ide>.")
+            elif enum_text.strip() not in allowed_vals:
                 errors.append(
                     f"Invalid <{enum_tag}> '{enum_text.strip()}'. "
                     f"Expected one of {sorted(allowed_vals)}."
                 )
 
-    for party_tag in ("emit", "dest"):
+        ind_final_node = _find_child(ide_node, "indFinal", namespace)
+        ind_final_text = _elem_text(ind_final_node) if ind_final_node is not None else None
+        if ind_final_text is not None and ind_final_text.strip() not in {"0", "1"}:
+            errors.append(f"Invalid <indFinal> '{ind_final_text.strip()}'. Expected '0' or '1'.")
+
+    for party_tag, addr_tag in (("emit", "enderEmit"), ("dest", "enderDest")):
         party_node = _find_child(inf_nfe, party_tag, namespace)
         if party_node is None:
             continue
@@ -332,6 +357,12 @@ def _validate_tree(
             and _find_child(party_node, "CPF", namespace) is None
         ):
             errors.append("Missing <CNPJ> or <CPF> inside <emit>.")
+        addr_node = _find_child(party_node, addr_tag, namespace)
+        if addr_node is not None:
+            uf_node = _find_child(addr_node, "UF", namespace)
+            uf_val = (_elem_text(uf_node) or "").strip().upper() if uf_node is not None else ""
+            if uf_node is not None and uf_val not in BRAZILIAN_UFS and uf_val != "EX":
+                errors.append(f"Invalid <UF> '{uf_val}' inside <{addr_tag}>.")
 
     # Validate numeric & required fields in <det>/<prod> and <total>/<ICMSTot>
     det_nodes = _findall_children(inf_nfe, "det", namespace)

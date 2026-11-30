@@ -41,5 +41,5 @@ xml = gen.generate(
 ## Limitations
 
 - `NFeGenerator` produces **simplified test data** (`tpAmb=2`) for software testing.
-- DIFAL (`ICMSUFDest`) applies official interstate ICMS rates (`4%`, `7%`, `12%` per Resoluções SF nº 22/1989 and nº 13/2012) on the simplified item base without FCP or state-specific double-base formulas.
+- DIFAL (`ICMSUFDest`) requires an explicit destination UF internal rate (`difal_uf_dest_aliquota`) and optionally `difal_fcp_aliquota`. It does **not** assume a universal state rate, and applies official interstate ICMS rates (`4%`, `7%`, `12%` per Resoluções SF nº 22/1989 and nº 13/2012) only when `emit.UF != dest.UF`.
 - IPI uses `CST 50` on `vBC` when `aliquota_ipi > 0`.

@@ -45,10 +45,25 @@ def test_deterministic_generation_with_seed() -> None:
 )
 def test_all_supported_scenarios_generate_valid_xml(scenario: str) -> None:
     generator = NFeGenerator(seed=100)
-    xml = generator.generate(scenario=scenario)
+    dest_rate = "18.00" if scenario == "interstate_difal" else None
+    xml = generator.generate(scenario=scenario, difal_uf_dest_aliquota=dest_rate)
     result = validate_xml(xml)
     assert result.is_valid is True, f"Scenario {scenario} failed: {result.errors}"
     assert result.errors == []
+
+
+def test_difal_requires_explicit_dest_rate_and_rejects_same_uf() -> None:
+    generator = NFeGenerator(seed=10)
+    with pytest.raises(GeneratorError, match="difal_uf_dest_aliquota"):
+        generator.generate(scenario="interstate_difal")
+
+    same_uf_dest = NFeParty(CNPJ="99888777000100")  # default UF is SP, same as issuer
+    with pytest.raises(GeneratorError, match="same UF"):
+        generator.generate(
+            scenario="interstate_difal",
+            recipient=same_uf_dest,
+            difal_uf_dest_aliquota="18.00",
+        )
 
 
 def test_generator_ipi_difal_and_custom_payments() -> None:
@@ -87,8 +102,14 @@ def test_generator_difal_uses_7_percent_for_sp_to_ba_and_4_for_imported() -> Non
         xNome="CLIENTE BAHIA FICTICIO LTDA",
         ender=NFeAddress(UF="BA", xMun="SALVADOR", cMun="2927408", CEP="40010000"),
     )
-    xml_7 = NFeGenerator(seed=10).generate(scenario="interstate_difal", recipient=dest_ba)
+    xml_7 = NFeGenerator(seed=10).generate(
+        scenario="interstate_difal",
+        recipient=dest_ba,
+        difal_uf_dest_aliquota="20.00",
+        difal_fcp_aliquota="2.00",
+    )
     assert "<pICMSInter>7.00</pICMSInter>" in xml_7
+    assert "<pFCPUFDest>2.00</pFCPUFDest>" in xml_7
 
     xml_4 = NFeGenerator(seed=10).generate(
         scenario="interstate_difal",
