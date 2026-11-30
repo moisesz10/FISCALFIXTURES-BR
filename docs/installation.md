@@ -13,8 +13,8 @@ pip install fiscalfixtures-br
 ## Install from Source (Development)
 
 ```bash
-git clone https://github.com/fiscalfixtures-br/fiscalfixtures-br.git
-cd fiscalfixtures-br
+git clone https://github.com/moisesz10/FISCALFIXTURES-BR.git
+cd FISCALFIXTURES-BR
 uv sync --all-extras
 ```
 

@@ -2,8 +2,8 @@
 
 **Kit de Ferramentas para Testes de Documentos Fiscais Brasileiros**
 
-[![Tests](https://github.com/fiscalfixtures-br/fiscalfixtures-br/actions/workflows/tests.yml/badge.svg)](https://github.com/fiscalfixtures-br/fiscalfixtures-br/actions/workflows/tests.yml)
-[![Lint & Typecheck](https://github.com/fiscalfixtures-br/fiscalfixtures-br/actions/workflows/lint.yml/badge.svg)](https://github.com/fiscalfixtures-br/fiscalfixtures-br/actions/workflows/lint.yml)
+[![Tests](https://github.com/moisesz10/FISCALFIXTURES-BR/actions/workflows/tests.yml/badge.svg)](https://github.com/moisesz10/FISCALFIXTURES-BR/actions/workflows/tests.yml)
+[![Lint & Typecheck](https://github.com/moisesz10/FISCALFIXTURES-BR/actions/workflows/lint.yml/badge.svg)](https://github.com/moisesz10/FISCALFIXTURES-BR/actions/workflows/lint.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -49,8 +49,8 @@ pip install fiscalfixtures-br
 Para desenvolvimento local com `uv`:
 
 ```bash
-git clone https://github.com/fiscalfixtures-br/fiscalfixtures-br.git
-cd fiscalfixtures-br
+git clone https://github.com/moisesz10/FISCALFIXTURES-BR.git
+cd FISCALFIXTURES-BR
 uv sync --all-extras
 ```
 
