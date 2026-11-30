@@ -11,6 +11,8 @@ nav:
   - Installation: installation.md
   - NF-e Fixtures: nfe.md
   - XML Validation: xml-validation.md
+  - XSD Validation: xsd-validation.md
+  - Release Checklist: release-checklist.md
   - Generators: generators.md
   - Scenarios: scenarios.md
   - Contributing: contributing.md

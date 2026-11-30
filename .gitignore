@@ -47,6 +47,11 @@ dmypy.json
 # Docs
 site/
 
+# Locally fetched official SEFAZ XSDs (not redistributed in repo)
+schemas/nfe/
+schemas/nfce/
+schemas/cte/
+
 # IDEs & OS
 .vscode/
 .idea/

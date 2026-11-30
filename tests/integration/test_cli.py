@@ -102,3 +102,38 @@ def test_cli_schemas_and_validate_with_version(tmp_path: Path, minimal_nfe_xsd: 
     )
     assert val_res.exit_code == 0
     assert "VALID" in val_res.stdout
+
+
+def test_cli_edge_cases_and_error_handling(tmp_path: Path, minimal_nfe_xsd: Path) -> None:
+    empty_list = runner.invoke(app, ["list", "--type", "nonexistent"])
+    assert empty_list.exit_code == 0
+    assert "No fixtures found" in empty_list.stdout
+
+    missing_schema_ver = runner.invoke(
+        app,
+        [
+            "validate",
+            "examples/nfe/basic.xml",
+            "--schema-version",
+            "9.99",
+            "--schemas-dir",
+            str(tmp_path),
+        ],
+    )
+    assert missing_schema_ver.exit_code == 1
+
+    bad_sha = runner.invoke(
+        app,
+        [
+            "validate",
+            "examples/nfe/basic.xml",
+            "--xsd",
+            str(minimal_nfe_xsd),
+            "--xsd-sha256",
+            "0" * 64,
+        ],
+    )
+    assert bad_sha.exit_code == 1
+
+    bad_gen = runner.invoke(app, ["generate", "nfe", "--scenario", "unknown"])
+    assert bad_gen.exit_code == 1

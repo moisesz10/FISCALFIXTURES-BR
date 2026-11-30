@@ -186,3 +186,13 @@ def test_xsd_blocks_symlinks_cycles_and_limits(tmp_path: Path, minimal_nfe_xsd: 
     # Max depth limit
     with pytest.raises(ValidationError, match="depth exceeds"):
         SchemaValidator(a_xsd, max_depth=1)
+
+    # Missing file for SHA-256
+    with pytest.raises(ValidationError, match="not found"):
+        compute_file_sha256(tmp_path / "missing.xsd")
+
+    # Invalid XSD syntax
+    bad_xsd = schemas / "bad.xsd"
+    bad_xsd.write_text("<xs:schema><broken>", encoding="utf-8")
+    with pytest.raises(ValidationError, match="Failed to parse XSD"):
+        SchemaValidator(bad_xsd)
