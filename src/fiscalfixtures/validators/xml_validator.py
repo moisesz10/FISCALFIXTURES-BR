@@ -367,6 +367,7 @@ def _validate_tree(
     # Validate numeric & required fields in <det>/<prod> and <total>/<ICMSTot>
     det_nodes = _findall_children(inf_nfe, "det", namespace)
     sum_v_prod = Decimal("0.00")
+    item_amounts: list[tuple[int, Decimal, Decimal, Decimal]] = []
     for idx, det in enumerate(det_nodes, start=1):
         n_item = det.get("nItem")
         if n_item is not None and not re.fullmatch(r"[1-9]\d{0,2}", n_item.strip()):
@@ -391,6 +392,7 @@ def _validate_tree(
         if cfop_val is not None and not re.fullmatch(r"\d{4}", cfop_val.strip()):
             errors.append(f"Invalid <CFOP> '{cfop_val.strip()}' in <det> item #{idx}.")
 
+        parsed_nums: dict[str, Decimal] = {}
         for num_tag in ("qCom", "vUnCom", "vProd"):
             elem = _find_child(prod, num_tag, namespace)
             elem_text = _elem_text(elem) if elem is not None else None
@@ -401,10 +403,15 @@ def _validate_tree(
                 val = _parse_finite_decimal(elem_text)
                 if num_tag == "qCom" and val <= Decimal("0"):
                     errors.append(f"<qCom> must be greater than zero in <det> item #{idx}.")
+                parsed_nums[num_tag] = val
                 if num_tag == "vProd":
                     sum_v_prod += val
             except InvalidOperation:
                 errors.append(f"Invalid numeric value '{elem_text}' in <{num_tag}> (item #{idx}).")
+        if {"qCom", "vUnCom", "vProd"}.issubset(parsed_nums):
+            item_amounts.append(
+                (idx, parsed_nums["qCom"], parsed_nums["vUnCom"], parsed_nums["vProd"])
+            )
 
     icms_tot_values: dict[str, Decimal] = {}
     total_node = _find_child(inf_nfe, "total", namespace)
@@ -470,6 +477,7 @@ def _validate_tree(
         namespace=namespace,
         sum_v_prod=sum_v_prod,
         icms_tot_values=icms_tot_values,
+        item_amounts=item_amounts,
     )
     if business_errors:
         return ValidationResult(
@@ -515,15 +523,55 @@ def _validate_business_rules(
     namespace: str | None,
     sum_v_prod: Decimal,
     icms_tot_values: dict[str, Decimal],
+    item_amounts: list[tuple[int, Decimal, Decimal, Decimal]],
 ) -> list[str]:
     """Validate documented NF-e 4.00 business rules (MOC NF-e 4.00 / Receita Federal)."""
     errors: list[str] = []
 
     inf_id = inf_nfe.get("Id") or ""
-    if not inf_id.startswith("NFe") or not is_valid_nfe_access_key(inf_id[3:]):
+    chave = inf_id[3:] if inf_id.startswith("NFe") else ""
+    if not inf_id.startswith("NFe") or not is_valid_nfe_access_key(chave):
         errors.append(
-            f"Invalid <infNFe> Id '{inf_id}': expected 'NFe' + 44-digit key with valid mod-11 cDV."
+            f"Invalid <infNFe> Id '{inf_id}': expected 'NFe' + 44-char key with valid mod-11 cDV."
         )
+    else:
+        ide_node = _find_child(inf_nfe, "ide", namespace)
+        if ide_node is not None:
+            for tag, expected_slice in (
+                ("cUF", chave[0:2]),
+                ("mod", chave[20:22]),
+                ("cDV", chave[43:44]),
+            ):
+                node = _find_child(ide_node, tag, namespace)
+                val_txt = (_elem_text(node) or "").strip() if node is not None else ""
+                if val_txt and val_txt != expected_slice:
+                    errors.append(
+                        f"Access key <{tag}> mismatch: key has '{expected_slice}', "
+                        f"XML has '{val_txt}'."
+                    )
+            for tag, key_int_slice in (
+                ("serie", int(chave[22:25])),
+                ("nNF", int(chave[25:34])),
+            ):
+                node = _find_child(ide_node, tag, namespace)
+                val_txt = (_elem_text(node) or "").strip() if node is not None else ""
+                if val_txt and val_txt.isdigit() and int(val_txt) != key_int_slice:
+                    errors.append(
+                        f"Access key <{tag}> mismatch: key has {key_int_slice}, "
+                        f"XML has {int(val_txt)}."
+                    )
+
+    ide_for_fin = _find_child(inf_nfe, "ide", namespace)
+    fin_node = _find_child(ide_for_fin, "finNFe", namespace) if ide_for_fin is not None else None
+    fin_nfe = (_elem_text(fin_node) or "").strip() if fin_node is not None else "1"
+    if fin_nfe == "1":
+        for idx, q_com, v_un_com, v_prod in item_amounts:
+            expected_item_prod = (q_com * v_un_com).quantize(Decimal("0.01"))
+            if abs(expected_item_prod - v_prod) > Decimal("0.01"):
+                errors.append(
+                    f"Item #{idx} <vProd> ({v_prod}) diverges from qCom*vUnCom "
+                    f"({expected_item_prod})."
+                )
 
     for party_tag in ("emit", "dest"):
         party = _find_child(inf_nfe, party_tag, namespace)
@@ -533,7 +581,7 @@ def _validate_business_rules(
         cpf_node = _find_child(party, "CPF", namespace)
         if cnpj_node is not None:
             cnpj_val = (_elem_text(cnpj_node) or "").strip()
-            if not is_valid_cnpj(cnpj_val):
+            if not re.fullmatch(r"[A-Z0-9]{12}[0-9]{2}", cnpj_val) or not is_valid_cnpj(cnpj_val):
                 errors.append(f"Invalid CNPJ '{cnpj_val}' in <{party_tag}>.")
         elif cpf_node is not None:
             cpf_val = (_elem_text(cpf_node) or "").strip()

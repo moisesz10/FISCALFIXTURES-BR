@@ -6,9 +6,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from fiscalfixtures.fiscal_rules import BRAZILIAN_UFS, is_valid_cnpj, is_valid_cpf
+from fiscalfixtures.fiscal_rules import BRAZILIAN_UFS, is_valid_cnpj, is_valid_cpf, normalize_cnpj
 
 
 class FixtureMetadata(BaseModel):
@@ -55,6 +55,8 @@ class ValidationResult(BaseModel):
 class NFeAddress(BaseModel):
     """Fictional Brazilian address for NF-e issuer or recipient."""
 
+    model_config = ConfigDict(validate_assignment=True)
+
     xLgr: str = Field(default="RUA FICTICIA DE TESTE", min_length=2, max_length=60)
     nro: str = Field(default="100", min_length=1, max_length=60)
     xBairro: str = Field(default="CENTRO", min_length=2, max_length=60)
@@ -77,7 +79,9 @@ class NFeAddress(BaseModel):
 class NFeParty(BaseModel):
     """Fictional issuer or recipient party for NF-e generation."""
 
-    CNPJ: str | None = Field(default="11222333000181", pattern=r"^\d{14}$")
+    model_config = ConfigDict(validate_assignment=True)
+
+    CNPJ: str | None = Field(default="11222333000181")
     CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
     xNome: str = Field(
         default="EMPRESA FICTICIA DE TESTE LTDA",
@@ -90,9 +94,16 @@ class NFeParty(BaseModel):
     indIEDest: Literal["1", "2", "9"] = Field(default="1")
     ender: NFeAddress = Field(default_factory=NFeAddress)
 
-    @field_validator("CNPJ", "CPF")
+    @field_validator("CNPJ")
     @classmethod
-    def _strip_whitespace(cls, value: str | None) -> str | None:
+    def _normalize_cnpj(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return normalize_cnpj(value)
+
+    @field_validator("CPF")
+    @classmethod
+    def _strip_cpf(cls, value: str | None) -> str | None:
         if value is None:
             return None
         return value.strip()
@@ -110,6 +121,8 @@ class NFeParty(BaseModel):
 
 class NFeProduct(BaseModel):
     """Product item for NF-e generation."""
+
+    model_config = ConfigDict(validate_assignment=True)
 
     cProd: str = Field(default="TEST-001", min_length=1, max_length=60)
     xProd: str = Field(default="PRODUTO FICTICIO DE TESTE", min_length=1, max_length=120)
@@ -156,6 +169,8 @@ class NFeProduct(BaseModel):
 class NFePayment(BaseModel):
     """Payment entry (<detPag>) for NF-e 4.00 generation."""
 
+    model_config = ConfigDict(validate_assignment=True)
+
     indPag: Literal["0", "1"] = Field(default="0", description="0=À vista, 1=A prazo.")
     tPag: str = Field(default="01", pattern=r"^\d{2}$", description="Payment method code.")
     vPag: Decimal | None = Field(default=None, ge=Decimal("0"))
@@ -170,6 +185,8 @@ class NFePayment(BaseModel):
 
 class NFeConfig(BaseModel):
     """Configuration for generating a fictional NF-e XML document."""
+
+    model_config = ConfigDict(validate_assignment=True)
 
     scenario: str = Field(default="basic")
     natOp: str = Field(default="VENDA DE MERCADORIA FICTICIA", min_length=1, max_length=60)
