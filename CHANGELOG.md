@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Added
 - Added `docs/api-reference.md` with public API reference and Semantic Versioning 2.0.0 policy, registered in `mkdocs.yml`.
 - Added unit and integration tests for `OSError` handling in `validate_xml_file` and `generate --output`, `SchemaValidator` (`max_imports`, symlinked `schemaLocation`, missing referenced XSD), and CLI stdout/empty-schemas paths.
