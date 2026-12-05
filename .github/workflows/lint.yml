@@ -36,3 +36,6 @@ jobs:
 
       - name: Run MyPy
         run: uv run mypy src tests
+
+      - name: Verify MkDocs documentation build
+        run: uv run mkdocs build --strict

@@ -43,13 +43,11 @@ O FiscalFixtures BR resolve isso oferecendo:
 
 ## Instalação
 
-Instalação via GitHub (pré-publicação no PyPI):
-
 ```bash
-pip install git+https://github.com/moisesz10/FISCALFIXTURES-BR.git
+pip install fiscalfixtures-br
 ```
 
-> **Nota:** A publicação no PyPI (`pip install fiscalfixtures-br`) está planejada para a primeira release pública.
+Ou instale a partir do código-fonte para desenvolvimento local:
 
 Para desenvolvimento local com `uv`:
 

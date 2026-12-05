@@ -103,8 +103,14 @@ def generate_cmd(
         raise typer.Exit(code=1) from exc
 
     if output is not None:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(xml_content, encoding="utf-8")
+        try:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(xml_content, encoding="utf-8")
+        except OSError as exc:
+            typer.secho(
+                f"Error writing output file '{output}': {exc}", fg=typer.colors.RED, err=True
+            )
+            raise typer.Exit(code=1) from exc
         typer.secho(f"Generated fictional NF-e XML at: {output}", fg=typer.colors.GREEN)
     else:
         typer.echo(xml_content, nl=False)

@@ -196,3 +196,31 @@ def test_xsd_blocks_symlinks_cycles_and_limits(tmp_path: Path, minimal_nfe_xsd: 
     bad_xsd.write_text("<xs:schema><broken>", encoding="utf-8")
     with pytest.raises(ValidationError, match="Failed to parse XSD"):
         SchemaValidator(bad_xsd)
+
+    # Max imports limit
+    with pytest.raises(ValidationError, match="import count exceeds"):
+        SchemaValidator(a_xsd, max_imports=1)
+
+    # Symlinked schemaLocation target rejection
+    sym_include_xsd = schemas / "sym_include.xsd"
+    sym_include_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:include schemaLocation="link.xsd"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="Symlink schemaLocation"):
+        SchemaValidator(sym_include_xsd)
+
+    # Missing referenced XSD file
+    missing_ref_xsd = schemas / "missing_ref.xsd"
+    missing_ref_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        '<xs:include schemaLocation="does_not_exist.xsd"/>'
+        "</xs:schema>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="Referenced XSD file not found"):
+        SchemaValidator(missing_ref_xsd)
