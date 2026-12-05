@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Added `docs/api-reference.md` with public API reference and Semantic Versioning 2.0.0 policy, registered in `mkdocs.yml`.
+- Added unit and integration tests for `OSError` handling in `validate_xml_file` and `generate --output`, `SchemaValidator` (`max_imports`, symlinked `schemaLocation`, missing referenced XSD), and CLI stdout/empty-schemas paths.
+- Added strict MkDocs build verification to `.github/workflows/lint.yml` and clean-environment wheel installation smoke test to `.github/workflows/tests.yml`.
+
+### Changed
+- Updated `README.md`, `README.pt-BR.md`, and `docs/installation.md` to reflect live PyPI availability (`pip install fiscalfixtures-br`).
+
+### Fixed
+- Handled `OSError` cleanly in `validate_xml_file` (returning `ValidationResult(is_valid=False)`) and in CLI `generate --output` (exiting with code `1` and a descriptive error message).
+
 ## [0.1.0] - 2026-11-30
 
 ### Added

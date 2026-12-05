@@ -39,6 +39,14 @@ jobs:
         if: matrix.python-version == '3.12'
         run: uv build && uvx twine check dist/*
 
+      - name: Verify clean-environment wheel installation
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m venv /tmp/clean-env
+          /tmp/clean-env/bin/pip install --no-cache-dir dist/*.whl
+          /tmp/clean-env/bin/fiscalfixtures version
+          /tmp/clean-env/bin/fiscalfixtures --help
+
       - name: Upload coverage artifact
         if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@v7

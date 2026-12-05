@@ -142,3 +142,15 @@ def test_cli_edge_cases_and_error_handling(tmp_path: Path, minimal_nfe_xsd: Path
     bad_out = runner.invoke(app, ["generate", "nfe", "--output", str(tmp_path)])
     assert bad_out.exit_code == 1
     assert "Error writing output file" in bad_out.stderr
+
+    # Generate to stdout when --output is omitted
+    stdout_gen = runner.invoke(app, ["generate", "nfe", "--seed", "42"])
+    assert stdout_gen.exit_code == 0
+    assert "<NFe" in stdout_gen.stdout
+
+    # Schemas command against empty directory reports NOT_BUNDLED
+    empty_schemas = tmp_path / "empty_schemas"
+    empty_schemas.mkdir()
+    not_bundled = runner.invoke(app, ["schemas", "--schemas-dir", str(empty_schemas)])
+    assert not_bundled.exit_code == 0
+    assert "NOT_BUNDLED" in not_bundled.stdout
