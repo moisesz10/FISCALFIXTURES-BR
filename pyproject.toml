@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fiscalfixtures-br"
-version = "0.1.0"
+version = "0.1.1"
 description = "Brazilian Fiscal Documents Testing Toolkit — fictional XML fixtures, NF-e generator, and secure XML validator."
 readme = "README.md"
 license = { text = "MIT" }

@@ -10,7 +10,7 @@ from fiscalfixtures.models.documents import DocumentGenerator, DocumentType
 def test_package_metadata_and_version() -> None:
     dist_version = metadata.version("fiscalfixtures-br")
     assert dist_version == __version__
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.1.1"
 
 
 def test_py_typed_marker_is_packaged() -> None:

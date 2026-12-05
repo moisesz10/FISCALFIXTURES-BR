@@ -15,7 +15,7 @@ from fiscalfixtures.fixtures.loader import (
 from fiscalfixtures.generators.nfe import NFeGenerator
 from fiscalfixtures.validators.xml_validator import validate_xml
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "FiscalFixturesError",
