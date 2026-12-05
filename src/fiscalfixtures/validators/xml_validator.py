@@ -173,18 +173,26 @@ def validate_xml_file(
             validation_stage="well_formedness",
         )
 
-    size = path.stat().st_size
-    if size > max_bytes:
+    try:
+        size = path.stat().st_size
+        if size > max_bytes:
+            return ValidationResult(
+                is_valid=False,
+                errors=[
+                    f"File '{path}' ({size} bytes) exceeds max allowed size ({max_bytes} bytes)."
+                ],
+                validation_stage="well_formedness",
+            )
+        raw_bytes = path.read_bytes()
+    except OSError as exc:
         return ValidationResult(
             is_valid=False,
-            errors=[
-                f"File '{path}' ({size} bytes) exceeds maximum allowed size ({max_bytes} bytes)."
-            ],
+            errors=[f"Unable to read XML file '{path}': {exc}"],
             validation_stage="well_formedness",
         )
 
     return validate_xml_string(
-        path.read_bytes(),
+        raw_bytes,
         max_bytes=max_bytes,
         xsd_path=xsd_path,
         expected_xsd_sha256=expected_xsd_sha256,

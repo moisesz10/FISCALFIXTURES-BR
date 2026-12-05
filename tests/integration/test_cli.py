@@ -137,3 +137,8 @@ def test_cli_edge_cases_and_error_handling(tmp_path: Path, minimal_nfe_xsd: Path
 
     bad_gen = runner.invoke(app, ["generate", "nfe", "--scenario", "unknown"])
     assert bad_gen.exit_code == 1
+
+    # Unwritable output path (e.g. pointing --output at an existing directory)
+    bad_out = runner.invoke(app, ["generate", "nfe", "--output", str(tmp_path)])
+    assert bad_out.exit_code == 1
+    assert "Error writing output file" in bad_out.stderr

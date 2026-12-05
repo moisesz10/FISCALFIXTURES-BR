@@ -145,3 +145,19 @@ def test_security_rejects_deep_nesting_truncated_binary_and_bad_encoding(tmp_pat
     res_enc = validate_xml_string(b"<NFe>\xff\xfe</NFe>")
     assert res_enc.is_valid is False
     assert res_enc.validation_stage == "well_formedness"
+
+
+def test_validate_xml_file_handles_os_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "unreadable.xml"
+    target.write_text("<NFe/>", encoding="utf-8")
+
+    def _raise_perm(_self: Path) -> bytes:
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(Path, "read_bytes", _raise_perm)
+    res = validate_xml_file(target)
+    assert res.is_valid is False
+    assert res.validation_stage == "well_formedness"
+    assert any("Unable to read XML file" in err for err in res.errors)

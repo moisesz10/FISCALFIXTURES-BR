@@ -4,13 +4,11 @@
 
 - Python 3.11 or newer
 
-## Install from GitHub (Pre-PyPI)
+## Install from PyPI
 
 ```bash
-pip install git+https://github.com/moisesz10/FISCALFIXTURES-BR.git
+pip install fiscalfixtures-br
 ```
-
-> PyPI distribution (`pip install fiscalfixtures-br`) will be enabled after the first public release.
 
 ## Install from Source (Development)
 
