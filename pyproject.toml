@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fiscalfixtures-br"
-version = "0.1.1"
+version = "0.2.0"
 description = "Brazilian Fiscal Documents Testing Toolkit — fictional XML fixtures, NF-e generator, and secure XML validator."
 readme = "README.md"
 license = { text = "MIT" }
@@ -60,6 +60,9 @@ docs = [
 [project.scripts]
 fiscalfixtures = "fiscalfixtures.cli.main:app"
 
+[project.entry-points."pytest11"]
+fiscalfixtures = "fiscalfixtures_pytest"
+
 [project.urls]
 Homepage = "https://github.com/moisesz10/FISCALFIXTURES-BR"
 Documentation = "https://github.com/moisesz10/FISCALFIXTURES-BR/tree/main/docs"
@@ -68,7 +71,7 @@ Issues = "https://github.com/moisesz10/FISCALFIXTURES-BR/issues"
 Changelog = "https://github.com/moisesz10/FISCALFIXTURES-BR/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/fiscalfixtures"]
+packages = ["src/fiscalfixtures", "src/fiscalfixtures_pytest"]
 
 [tool.hatch.build.targets.sdist]
 include = [
