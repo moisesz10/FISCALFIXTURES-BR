@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 - Added `NFCeGenerator` (Modelo 65) supporting `basic`, `identified_consumer`, `simples_nacional`, `multiple_products`, `discount`, and `pix_payment` scenarios, validated against official SEFAZ `nfe_v4.00.xsd`.
 - Added native `pytest11` plugin (`fiscalfixtures_pytest`) exposing `nfe_generator`, `nfce_generator`, `nfe_basic_xml`, `nfe_simples_xml`, `nfe_alphanumeric_cnpj_xml`, `nfce_basic_xml`, and `validate_fiscal_xml`.
