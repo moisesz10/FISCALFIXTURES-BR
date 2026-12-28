@@ -32,7 +32,7 @@ DEFAULT_MAX_DEPTH = 64
 # Reject DOCTYPE / ENTITY declarations to block XXE and entity expansion payloads.
 _FORBIDDEN_XML_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 
-_REQUIRED_INF_NFE_SECTIONS = ("ide", "emit", "dest", "det", "total", "transp")
+_REQUIRED_INF_NFE_SECTIONS = ("ide", "emit", "det", "total", "transp")
 
 
 def _max_tree_depth(root: etree._Element, limit: int = DEFAULT_MAX_DEPTH) -> int:
@@ -300,18 +300,30 @@ def _validate_tree(
     elif schema_version != "4.00":
         errors.append(f"Unsupported <infNFe> layout version '{schema_version}'. Expected '4.00'.")
 
+    ide_node = _find_child(inf_nfe, "ide", namespace)
+    mod_val = ""
+    if ide_node is not None:
+        mod_node_preview = _find_child(ide_node, "mod", namespace)
+        mod_preview_text = _elem_text(mod_node_preview) if mod_node_preview is not None else None
+        mod_val = mod_preview_text.strip() if mod_preview_text else ""
+    if mod_val == "65":
+        document_type = "NFC-e"
+
     for section in _REQUIRED_INF_NFE_SECTIONS:
         if _find_child(inf_nfe, section, namespace) is None:
             errors.append(f"Missing required <{section}> section inside <infNFe>.")
+    if mod_val != "65" and _find_child(inf_nfe, "dest", namespace) is None:
+        errors.append("Missing required <dest> section inside <infNFe>.")
 
-    ide_node = _find_child(inf_nfe, "ide", namespace)
     if ide_node is not None:
         mod_node = _find_child(ide_node, "mod", namespace)
         mod_text = _elem_text(mod_node) if mod_node is not None else None
         if mod_node is None or not (mod_text and mod_text.strip()):
             errors.append("Missing required <mod> inside <ide>.")
-        elif mod_text.strip() != "55":
-            errors.append(f"Invalid <mod> '{mod_text.strip()}' for NF-e. Expected '55'.")
+        elif mod_text.strip() not in {"55", "65"}:
+            errors.append(
+                f"Invalid <mod> '{mod_text.strip()}'. Expected '55' (NF-e) or '65' (NFC-e)."
+            )
 
         nnf_node = _find_child(ide_node, "nNF", namespace)
         nnf_text = _elem_text(nnf_node) if nnf_node is not None else None

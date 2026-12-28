@@ -9,6 +9,7 @@ import typer
 from fiscalfixtures import __version__
 from fiscalfixtures.exceptions import FiscalFixturesError
 from fiscalfixtures.fixtures.loader import get_fixture_metadata, list_fixtures
+from fiscalfixtures.generators.nfce import NFCeGenerator
 from fiscalfixtures.generators.nfe import NFeGenerator
 from fiscalfixtures.scenarios.catalog import list_scenarios
 from fiscalfixtures.validators.schema_validator import resolve_local_schema_path
@@ -67,7 +68,7 @@ def info_cmd(
 
 @app.command("generate")
 def generate_cmd(
-    doc_type: str = typer.Argument(..., help="Document type to generate (currently: nfe)."),
+    doc_type: str = typer.Argument(..., help="Document type to generate (nfe or nfce)."),
     scenario: str = typer.Option("basic", "--scenario", "-s", help="Generation scenario."),
     products: int = typer.Option(1, "--products", "-p", min=1, help="Number of product items."),
     seed: int | None = typer.Option(None, "--seed", help="Random seed for deterministic output."),
@@ -81,23 +82,31 @@ def generate_cmd(
     ),
 ) -> None:
     """Generate a fictional Brazilian fiscal XML document for testing."""
-    if doc_type.lower() != "nfe":
+    normalized_type = doc_type.lower()
+    if normalized_type not in {"nfe", "nfce"}:
         typer.secho(
-            f"Error: Unsupported document type '{doc_type}'. Currently supported: nfe.",
+            f"Error: Unsupported document type '{doc_type}'. Currently supported: nfe, nfce.",
             fg=typer.colors.RED,
             err=True,
         )
         raise typer.Exit(code=1)
 
-    generator = NFeGenerator(seed=seed)
     try:
-        xml_content = generator.generate(
-            scenario=scenario,
-            products=products,
-            freight=freight,
-            discount=discount,
-            additional_info=additional_info,
-        )
+        if normalized_type == "nfe":
+            xml_content = NFeGenerator(seed=seed).generate(
+                scenario=scenario,
+                products=products,
+                freight=freight,
+                discount=discount,
+                additional_info=additional_info,
+            )
+        else:
+            xml_content = NFCeGenerator(seed=seed).generate(
+                scenario=scenario,
+                products=products,
+                discount=discount,
+                additional_info=additional_info,
+            )
     except FiscalFixturesError as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
@@ -197,6 +206,7 @@ def schemas_cmd(
     """List supported schema versions, official SEFAZ sources, and local availability."""
     supported = [
         ("NF-e (Modelo 55)", "nfe", "4.00", "Portal da NF-e (MOC 4.00)"),
+        ("NFC-e (Modelo 65)", "nfe", "4.00", "Portal da NF-e (MOC 4.00)"),
     ]
     for label, doc_key, version, source in supported:
         try:

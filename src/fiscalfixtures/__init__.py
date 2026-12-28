@@ -12,6 +12,7 @@ from fiscalfixtures.fixtures.loader import (
     list_fixtures,
     load_fixture,
 )
+from fiscalfixtures.generators.nfce import NFCeGenerator
 from fiscalfixtures.generators.nfe import NFeGenerator
 from fiscalfixtures.validators.xml_validator import validate_xml
 
@@ -22,6 +23,7 @@ __all__ = [
     "FixtureNotFoundError",
     "GeneratorError",
     "InvalidFixtureIdError",
+    "NFCeGenerator",
     "NFeGenerator",
     "ValidationError",
     "__version__",

@@ -292,8 +292,17 @@ class NFeGenerator:
                 raise GeneratorError(f"Invalid product specification: {exc}") from exc
         return resolved
 
-    def _build_xml(self, config: NFeConfig, rng: random.Random) -> str:
-        """Serialize NFeConfig to an NF-e 4.00 XML string."""
+    def _build_xml(
+        self,
+        config: NFeConfig,
+        rng: random.Random,
+        *,
+        mod: str = "55",
+        tp_imp: str = "1",
+        ind_pres: str = "1",
+        include_dest: bool = True,
+    ) -> str:
+        """Serialize NFeConfig to an NF-e / NFC-e 4.00 XML string."""
         if self._seed is not None:
             dh_emi = datetime(2026, 11, 30, 10, 0, 0, tzinfo=_BRT)
         else:
@@ -305,7 +314,7 @@ class NFeGenerator:
             f"{config.cUF}"
             f"{dh_emi.strftime('%y%m')}"
             f"{emitter_doc}"
-            f"55"
+            f"{mod}"
             f"{config.serie:03d}"
             f"{config.nNF:09d}"
             f"1"
@@ -328,27 +337,28 @@ class NFeGenerator:
         _sub(ide, "cUF", config.cUF)
         _sub(ide, "cNF", c_nf)
         _sub(ide, "natOp", config.natOp)
-        _sub(ide, "mod", "55")
+        _sub(ide, "mod", mod)
         _sub(ide, "serie", str(config.serie))
         _sub(ide, "nNF", str(config.nNF))
         _sub(ide, "dhEmi", dh_emi.isoformat())
         _sub(ide, "tpNF", config.tpNF)
         _sub(ide, "idDest", config.idDest)
         _sub(ide, "cMunFG", config.issuer.ender.cMun)
-        _sub(ide, "tpImp", "1")
+        _sub(ide, "tpImp", tp_imp)
         _sub(ide, "tpEmis", "1")
         _sub(ide, "cDV", c_dv)
         _sub(ide, "tpAmb", "2")  # Always homologation / test environment
         _sub(ide, "finNFe", config.finNFe)
         _sub(ide, "indFinal", config.indFinal)
-        _sub(ide, "indPres", "1")
+        _sub(ide, "indPres", ind_pres)
         _sub(ide, "procEmi", "0")
         _sub(ide, "verProc", "FiscalFixtures-0.1.0")
 
         # <emit>
         self._append_party(inf_nfe, "emit", config.issuer, is_issuer=True)
         # <dest>
-        self._append_party(inf_nfe, "dest", config.recipient, is_issuer=False)
+        if include_dest:
+            self._append_party(inf_nfe, "dest", config.recipient, is_issuer=False)
 
         # <det> items & totals accumulation
         total_v_prod = Decimal("0.00")

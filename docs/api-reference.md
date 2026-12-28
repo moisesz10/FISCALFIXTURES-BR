@@ -8,10 +8,20 @@
 - `get_fixture_metadata(fixture_id: str) -> FixtureMetadata`
 - `load_fixture(fixture_id: str) -> str`
 
-### Generator (`fiscalfixtures.generators`)
+### Generators (`fiscalfixtures.generators`)
 
 - `NFeGenerator(seed: int | None = None)`
   - `.generate(scenario="basic", products=1, issuer=None, recipient=None, freight="0.00", insurance="0.00", other_expenses="0.00", discount="0.00", additional_info=None, nat_op=None, serie=1, n_nf=None, tp_nf="1", id_dest="1", fin_nfe="1", ind_final="1", payments=None, difal_uf_dest_aliquota=None, difal_fcp_aliquota="0.00") -> str`
+- `NFCeGenerator(seed: int | None = None)` (Modelo 65)
+  - `.generate(scenario="basic", products=1, issuer=None, recipient=None, discount="0.00", additional_info=None, nat_op="VENDA A CONSUMIDOR FICTICIA", serie=1, n_nf=None, ind_pres="1", payments=None) -> str`
+
+### Pytest Plugin (`pytest11` entry point)
+
+Installing `fiscalfixtures-br` automatically registers the following fixtures in `pytest`:
+
+- `nfe_generator`, `nfce_generator`
+- `nfe_basic_xml`, `nfe_simples_xml`, `nfe_alphanumeric_cnpj_xml`, `nfce_basic_xml`
+- `validate_fiscal_xml`
 
 ### Validators (`fiscalfixtures.validators`)
 
@@ -38,7 +48,7 @@
 ### Validation Stages (`ValidationResult.validation_stage`)
 
 1. `well_formedness`: file readability, size limit, UTF-8/XML syntax, nesting depth (`64`), `<!DOCTYPE`/`<!ENTITY` rejection.
-2. `structural`: `<NFe>`/`<nfeProc>` root, Portal Fiscal namespace, `versao="4.00"`, `mod="55"`, required `<ide>`/`<emit>`/`<dest>`/`<det>`/`<total>`/`<transp>` fields, IBGE UF/`cMun`, finite non-negative decimals.
+2. `structural`: `<NFe>`/`<nfeProc>` root, Portal Fiscal namespace, `versao="4.00"`, `mod="55"` (NF-e) or `"65"` (NFC-e), required `<ide>`/`<emit>`/`<det>`/`<total>`/`<transp>` fields (`<dest>` required for NF-e, optional for NFC-e), IBGE UF/`cMun`, finite non-negative decimals.
 3. `business_rules`: 44-char `chNFe` mod-11 & constituent match, `protNFe/chNFe`, `CNPJ`/`CPF` check digits, item `qCom * vUnCom == vProd`, `ICMSTot` & `detPag` consistency.
 4. `xsd`: local `SchemaValidator` check (when `xsd_path` is provided).
 5. `completed`: all executed stages passed.

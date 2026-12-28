@@ -154,3 +154,9 @@ def test_cli_edge_cases_and_error_handling(tmp_path: Path, minimal_nfe_xsd: Path
     not_bundled = runner.invoke(app, ["schemas", "--schemas-dir", str(empty_schemas)])
     assert not_bundled.exit_code == 0
     assert "NOT_BUNDLED" in not_bundled.stdout
+    assert "NFC-e" in not_bundled.stdout
+
+    # Generate NFC-e to stdout
+    nfce_gen = runner.invoke(app, ["generate", "nfce", "--seed", "42"])
+    assert nfce_gen.exit_code == 0
+    assert "<mod>65</mod>" in nfce_gen.stdout

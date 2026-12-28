@@ -82,13 +82,24 @@ print(result.validation_stage)  # "completed"
 print(result.errors)  # []
 ```
 
-### 3. Generate a Fictional NF-e XML
+### 3. Generate a Fictional NF-e or NFC-e XML
 
 ```python
-from fiscalfixtures.generators import NFeGenerator
+from fiscalfixtures.generators import NFCeGenerator, NFeGenerator
 
-generator = NFeGenerator(seed=42)
-xml = generator.generate(scenario="multiple_products", products=3)
+nfe_xml = NFeGenerator(seed=42).generate(scenario="multiple_products", products=3)
+nfce_xml = NFCeGenerator(seed=42).generate(scenario="basic")
+```
+
+### 4. Use Built-in `pytest` Fixtures (Zero Config)
+
+Installing `fiscalfixtures-br` automatically registers a `pytest11` plugin:
+
+```python
+def test_my_parser(nfe_basic_xml, nfe_alphanumeric_cnpj_xml, nfce_basic_xml, validate_fiscal_xml):
+    assert validate_fiscal_xml(nfe_basic_xml).is_valid
+    assert validate_fiscal_xml(nfe_alphanumeric_cnpj_xml).is_valid
+    assert validate_fiscal_xml(nfce_basic_xml).document_type == "NFC-e"
 ```
 
 ---

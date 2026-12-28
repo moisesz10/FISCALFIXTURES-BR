@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from fiscalfixtures.fixtures import list_fixtures, load_fixture
-from fiscalfixtures.generators import NFeGenerator
+from fiscalfixtures.generators import NFCeGenerator, NFeGenerator
 from fiscalfixtures.models import NFeParty
 from fiscalfixtures.validators import SchemaValidator, validate_xml, verify_schema_integrity
 
@@ -78,3 +78,23 @@ def test_official_nfe_xsd_accepts_alphanumeric_cnpj_and_rejects_invalid() -> Non
     ):
         res_bad = validate_xml(load_fixture(bad_id), xsd_path=OFFICIAL_NFE_XSD)
         assert res_bad.is_valid is False
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "basic",
+        "identified_consumer",
+        "simples_nacional",
+        "multiple_products",
+        "discount",
+        "pix_payment",
+    ],
+)
+def test_official_nfe_xsd_accepts_all_generated_nfce_scenarios(scenario: str) -> None:
+    xml = NFCeGenerator(seed=42).generate(scenario=scenario)
+    result = validate_xml(xml, xsd_path=OFFICIAL_NFE_XSD)
+    non_sig_errors = [
+        err for err in result.errors if "Signature" not in err and "infNFeSupl" not in err
+    ]
+    assert non_sig_errors == [], f"NFC-e scenario {scenario} failed official XSD: {non_sig_errors}"

@@ -112,7 +112,7 @@ def test_business_rule_rejects_divergent_totals_and_payments() -> None:
 def test_structural_rejects_invalid_mod_ncm_cfop_and_layout_version() -> None:
     xml = load_fixture("nfe/basic")
 
-    res_mod = validate_xml(xml.replace("<mod>55</mod>", "<mod>65</mod>"))
+    res_mod = validate_xml(xml.replace("<mod>55</mod>", "<mod>57</mod>"))
     assert res_mod.is_valid is False
     assert res_mod.validation_stage == "structural"
 
